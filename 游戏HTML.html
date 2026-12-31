@@ -1,0 +1,2172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>今天你当飞行员</title>
+<style>
+  :root{
+    --sky1:#7ec8f2; --sky2:#cdeffd; --ink:#10233f; --muted:#5a6d85;
+    --card:#ffffff; --card2:#f2f7fc; --line:#dce8f2;
+    --accent:#ff7a29; --accent-ink:#ffffff; --good:#12a150; --bad:#e5484d;
+    --safety:#12a150; --time:#2f7fe0; --favor:#f0527a; --energy:#f5a400;
+    --shadow:0 18px 44px rgba(16,52,96,.20);
+    --top-reserve:16px;
+  }
+  /* Phones: keep all content below the status bar and the host app's
+     top-right capsule buttons (Xiaohongshu .../minimize, ~110x44).
+     Android webviews report safe-area-top as 0, hence the 92px floor;
+     iPhones add their real inset on top of the capsule row. */
+  @media (max-width:560px){
+    :root{--top-reserve:max(92px,calc(env(safe-area-inset-top,0px) + 48px))}
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --sky1:#081a33; --sky2:#12325c; --ink:#eef5ff; --muted:#a7bcd6;
+      --card:#12283f; --card2:#0d2036; --line:#23405f;
+      --shadow:0 18px 44px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;height:100%}
+  body{
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    color:var(--ink);
+    background:linear-gradient(180deg,var(--sky1),var(--sky2) 62%,var(--sky2));
+    /* svh = smallest viewport: bottom controls stay inside the visible
+       area even when a host webview overlays chrome on the page */
+    height:100vh;height:100svh;overflow:hidden;overscroll-behavior:none;
+  }
+  button{font:inherit;cursor:pointer;border:0;background:none;color:inherit;touch-action:manipulation}
+  button:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:16px}
+  .wrap{max-width:520px;height:100%;margin:0 auto;display:flex;flex-direction:column;
+    padding:var(--top-reserve) 14px calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+
+  /* ---------- HUD ---------- */
+  .hud{flex:none;
+    background:var(--card);border:1px solid var(--line);border-radius:22px;
+    box-shadow:var(--shadow);padding:10px 14px;margin-bottom:10px;
+  }
+  /* 仪表清单版状态卡：起降机场两端，中间小飞机+航班号，
+     机型·机长描述单行不换行，四条粗圆润进度条文字写进条内 */
+  .route{position:relative;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+  .route::before{content:"";position:absolute;left:17%;right:17%;top:13px;height:3px;border-radius:3px;
+    background:repeating-linear-gradient(90deg,var(--line) 0 7px,transparent 7px 13px)}
+  .route .port{min-width:0;line-height:1.15}
+  .route .port.r{text-align:right}
+  .route .port .code{display:block;font-size:19px;font-weight:900;letter-spacing:.04em}
+  .route .port .pname{display:block;font-size:11px;font-weight:700;color:var(--muted);margin-top:1px;white-space:nowrap}
+  .route-mid{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:1px;
+    background:var(--card);padding:0 9px;line-height:1.1}
+  .route-mid svg{width:19px;height:19px;fill:var(--accent);transform:rotate(90deg)}
+  .route-mid .fno{font-size:12.5px;font-weight:900;letter-spacing:.07em;font-variant-numeric:tabular-nums}
+  /* 机型 · 机长 · 描述：一行完整展示，字号随屏宽自适应，永不换行不截断 */
+  .meta{margin-top:5px;text-align:center;white-space:nowrap;
+    font-size:clamp(10.5px,3.35vw,12.5px);font-weight:600;color:var(--muted);line-height:1.4}
+  .meta b{color:var(--ink);font-weight:900}
+  .stats{display:grid;gap:5px;margin-top:7px}
+  .stat{position:relative;height:26px;border-radius:999px;background:var(--card2);
+    box-shadow:inset 0 0 0 1px var(--line);overflow:hidden;transition:box-shadow .3s}
+  .stat .bar-fill{position:absolute;left:0;top:0;height:100%;border-radius:999px;
+    transition:width .7s cubic-bezier(.22,1,.36,1)}
+  /* 条内文字双层：底图深字（浅色轨道上可读），上层白字按填充比例裁切
+     （彩色填充上可读）——数值再低，两端文字都不会糊在同色背景里 */
+  .stat .stat-text{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;
+    padding:0 14px;font-size:13px;font-weight:900;color:var(--ink);pointer-events:none}
+  .stat .stat-text.on-fill{color:#fff;
+    clip-path:inset(0 calc(100% - var(--pct,0%)) 0 0);
+    transition:clip-path .7s cubic-bezier(.22,1,.36,1)}
+  .stat .stat-text .val{font-variant-numeric:tabular-nums}
+  .stat.bump{animation:bump .45s ease}
+  @keyframes bump{40%{transform:scale(1.018)}}
+
+  /* ---------- Card ---------- */
+  .card{flex:1;min-height:0;display:flex;flex-direction:column;
+    background:var(--card);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow);overflow:hidden}
+  .scene-band{flex:none;position:relative;padding:13px 18px 2px;overflow:hidden}
+  .scene-band .glyph{
+    position:absolute;right:-6px;top:-20px;font-size:92px;font-weight:900;line-height:1;
+    color:transparent;-webkit-text-stroke:2px var(--line);opacity:.85;pointer-events:none;user-select:none;
+  }
+  .phase{display:inline-flex;align-items:center;gap:7px;background:var(--card2);border:1px solid var(--line);
+    border-radius:999px;padding:4px 11px;font-size:12px;font-weight:800;color:var(--muted)}
+  .phase b{color:var(--accent);font-variant-numeric:tabular-nums}
+  .phase.event{background:color-mix(in srgb,var(--accent) 14%,var(--card));border-color:var(--accent);color:var(--accent)}
+  .phase.easter{background:linear-gradient(90deg,#f5a400,#ff7a29);border-color:#f5a400;color:#fff}
+  .phase.easter b{color:#fff}
+  .band-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;position:relative}
+  /* 机组默契水印：情境卡中心偏下（58% 高）斜 -14° 连贯一行盖章式压整卡，
+     替代小徽章。绿色不透明度由连击数驱动（×2 约 28%，越高越浓，上限 35%），
+     --wm-a 由 JS 按连击写入。连击 +1 时盖章砸下定格，断连时碎裂淡出。 */
+  #sceneCard{position:relative}
+  .combo-mark{position:absolute;left:50%;top:58%;z-index:6;pointer-events:none;user-select:none;
+    white-space:nowrap;font-size:clamp(46px,14.5vw,66px);font-weight:900;letter-spacing:.01em;line-height:1;
+    --wm:#0d8a43;--wm-a:.28;
+    color:color-mix(in srgb,var(--wm) calc(var(--wm-a) * 100%),transparent);
+    transform:translate(-50%,-50%) rotate(-14deg)}
+  @media (prefers-color-scheme:dark){ .combo-mark{--wm:#34d17b} }
+  .combo-mark.stamp-in{animation:comboStamp .42s cubic-bezier(.22,1,.36,1)}
+  @keyframes comboStamp{
+    0%{opacity:0;transform:translate(-50%,-50%) rotate(-14deg) scale(1.6)}
+    55%{opacity:1;transform:translate(-50%,-50%) rotate(-14deg) scale(.96)}
+    78%{transform:translate(-50%,-50%) rotate(-14deg) scale(1.03)}
+    100%{opacity:1;transform:translate(-50%,-50%) rotate(-14deg) scale(1)}
+  }
+  .combo-mark.shatter{animation:comboShatter .52s ease-in forwards}
+  @keyframes comboShatter{
+    0%{opacity:1;letter-spacing:.01em;filter:blur(0);
+      transform:translate(-50%,-50%) rotate(-14deg) scale(1)}
+    100%{opacity:0;letter-spacing:.22em;filter:blur(4px);
+      transform:translate(-50%,-50%) rotate(-9deg) scale(1.22)}
+  }
+  h1.title{font-size:23px;line-height:1.25;margin:8px 0 0;font-weight:900;letter-spacing:.01em;position:relative}
+  /* 故事区吸收全部剩余高度且高度恒定（选中前后不变）：文字在区内垂直居中，
+     短故事的留白上下均分，不再在信息与进度图之间留一整块空缺；
+     字号由 fitStory 按区高自适应，一屏无滚动 */
+  .story{flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;
+    justify-content:center;padding:8px 18px 2px;font-size:15.5px;line-height:1.68;position:relative}
+  .story p{margin:0 0 8px}
+  .who{display:inline-block;font-weight:900;color:var(--accent)}
+  /* 题号进度航线：固定高度（只随屏高分档，不随故事长短/选中状态变化），
+     选中前后、每轮之间尺寸一致，高度差由故事区留白吸收。
+     12 个轮次节点沿弧线排布，阶段切换处节点更大；已飞航段实线点亮，
+     未飞虚线，小飞机停在当前轮节点上，起降机场在两端。 */
+  .sky-fill{flex:none;height:78px;position:relative;overflow:hidden;
+    margin:8px 16px 2px;border-radius:18px;
+    background:
+      radial-gradient(circle at 10% 18%,rgba(255,176,58,.45),transparent 34%),
+      linear-gradient(180deg,
+        color-mix(in srgb,var(--sky1) 62%,var(--card)),
+        color-mix(in srgb,var(--sky2) 78%,var(--card)) 78%,
+        color-mix(in srgb,var(--sky2) 92%,var(--card)))}
+  .sky-fill .arc{position:absolute;inset:0;width:100%;height:100%}
+  .sky-fill .arc .arc-done{transition:stroke-dasharray .7s cubic-bezier(.22,1,.36,1)}
+  .sky-fill .sun{position:absolute;left:5.5%;top:9%;width:25px;height:25px;border-radius:50%;
+    background:#ffb03a;opacity:.95;box-shadow:0 0 0 7px rgba(255,176,58,.22),0 0 22px 6px rgba(255,176,58,.35)}
+  .sky-fill .cloud{position:absolute;width:58px;height:16px;border-radius:999px;
+    background:var(--card);opacity:.8}
+  .sky-fill .cloud::before{content:"";position:absolute;left:11px;top:-9px;
+    width:23px;height:23px;border-radius:50%;background:inherit}
+  .sky-fill .cloud::after{content:"";position:absolute;right:9px;top:-6px;
+    width:18px;height:18px;border-radius:50%;background:inherit}
+  .sky-fill .cloud.c1{left:17%;top:24%}
+  .sky-fill .cloud.c2{right:11%;top:13%;transform:scale(.78)}
+  .sky-fill .cloud.c3{left:40%;bottom:10%;transform:scale(.6);opacity:.5}
+  .sky-fill .cloud.c4{right:30%;top:34%;transform:scale(.5);opacity:.45}
+  .sky-fill .sky-node{position:absolute;width:7px;height:7px;border-radius:50%;
+    background:color-mix(in srgb,var(--card) 88%,transparent);
+    border:2px solid color-mix(in srgb,var(--accent) 55%,var(--card));
+    transform:translate(-50%,50%);transition:background .4s,border-color .4s}
+  .sky-fill .sky-node.stage{width:10px;height:10px;border-width:2.5px}
+  .sky-fill .sky-node.done{background:var(--accent);border-color:var(--accent)}
+  .sky-fill .sky-node.now{background:var(--card);border-color:var(--accent);
+    box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 28%,transparent)}
+  .sky-fill .port{position:absolute;bottom:22%;width:10px;height:10px;border-radius:50%;
+    background:var(--card);border:3px solid var(--accent);transform:translate(-50%,50%);z-index:2}
+  .sky-fill .port-lab{position:absolute;bottom:3px;font-size:10.5px;font-weight:900;
+    letter-spacing:.08em;color:var(--muted);transform:translateX(-50%);line-height:1.2}
+  .sky-fill .sky-plane{position:absolute;left:6%;bottom:22%;line-height:0;z-index:3;
+    transform:translate(-50%,50%) rotate(62deg);
+    transition:left .7s cubic-bezier(.22,1,.36,1),bottom .7s cubic-bezier(.22,1,.36,1),
+      transform .7s cubic-bezier(.22,1,.36,1)}
+  .sky-fill .sky-plane svg{width:27px;height:27px;fill:var(--accent);
+    filter:drop-shadow(0 3px 5px rgba(16,52,96,.3))}
+  /* 动作区固定高度（只随屏高分档）：选中前 3 个选项撑满，选中后所选选项+
+     结果+继续在同一预留空间内展开，故事区/进度图位置纹丝不动，不推挤不滑动 */
+  .actions{flex:0 1 clamp(228px,32.5dvh,266px);min-height:200px;
+    display:flex;flex-direction:column;gap:8px;padding:10px 16px 14px}
+  .choices{flex:1;min-height:0;display:flex;flex-direction:column}
+  .choice{
+    flex:1 1 0;display:flex;align-items:center;gap:11px;text-align:left;width:100%;
+    background:var(--card2);border:2px solid var(--line);border-radius:16px;
+    padding:11px 14px;font-size:15px;font-weight:700;line-height:1.45;min-height:50px;
+    margin-bottom:10px;overflow:hidden;
+    transition:border-color .18s,background .18s,transform .12s,opacity .18s;
+  }
+  .choice .key{
+    flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;
+    background:var(--card);border:2px solid var(--line);font-size:14px;font-weight:900;color:var(--muted);
+    transition:background .18s,color .18s,border-color .18s;
+  }
+  .choice:active{transform:scale(.985)}
+  @media (hover:hover){ .choice:hover{border-color:var(--accent)} }
+  .choice.picked{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--card))}
+  .choice.picked .key{background:var(--accent);border-color:var(--accent);color:#fff}
+  .choice:last-child{margin-bottom:0}
+  /* 选中后：未选选项收缩淡出，只留所选选项+结果+继续，全部在动作区
+     预留空间内完成；标题/故事/状态卡/航线图保持原尺寸完整展示 */
+  .card.picked-state .choices{flex:none}
+  .card.picked-state .choice.picked{margin-bottom:0;min-height:48px;padding-top:9px;padding-bottom:9px;
+    box-shadow:0 8px 20px color-mix(in srgb,var(--accent) 22%,transparent)}
+  .choice:disabled{cursor:default}
+
+  .result{flex:1;min-height:0;overflow:hidden;margin:0;border-radius:16px;padding:10px 14px;
+    background:var(--card2);border:1px dashed var(--line)}
+  @keyframes rise{from{opacity:0;transform:translateY(8px)}}
+  .result p{margin:0;font-size:14.5px;line-height:1.6}
+  .deltas{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .delta{font-size:12.5px;font-weight:900;border-radius:999px;padding:3px 9px;font-variant-numeric:tabular-nums}
+  .delta.up{background:color-mix(in srgb,var(--good) 15%,transparent);color:var(--good)}
+  .delta.down{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+  /* 继续在动作区底部，高度预留在固定动作区内，出现时不挤压上方任何内容 */
+  .next{flex:none;width:100%;
+    display:block;margin:0;padding:0 13px;border-radius:18px;
+    background:var(--accent);color:var(--accent-ink);font-size:17px;font-weight:900;height:50px;
+    box-shadow:0 10px 22px color-mix(in srgb,var(--accent) 38%,transparent);
+    transition:transform .16s ease-in,opacity .16s ease-in;animation:rise .35s cubic-bezier(.22,1,.36,1);
+  }
+  .next:active{transform:scale(.985)}
+
+  /* ---------- Cover / Ending ---------- */
+  .cover{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;justify-content:safe center;
+    padding:16px 20px;text-align:left;position:relative}
+  .cover-art{line-height:0;margin:0 -4px 2px}
+  .cover-art svg{width:100%;height:clamp(84px,16dvh,148px);display:block}
+  .kicker{font-size:12.5px;font-weight:900;letter-spacing:.22em;color:var(--accent)}
+  .cover h1{font-size:34px;line-height:1.18;margin:7px 0 0;font-weight:900}
+  .cover .sub{font-size:15px;line-height:1.65;color:var(--muted);margin:11px 0 0}
+  .cover .sub b{color:var(--ink)}
+  .rules{display:flex;flex-wrap:wrap;gap:7px;margin:14px 0 2px}
+  .rules span{background:var(--card2);border:1px solid var(--line);border-radius:999px;
+    padding:6px 11px;font-size:12.5px;font-weight:800}
+  .start{
+    display:block;width:100%;margin-top:16px;padding:15px;border-radius:18px;background:var(--accent);
+    color:#fff;font-size:18px;font-weight:900;min-height:56px;
+    box-shadow:0 12px 26px color-mix(in srgb,var(--accent) 40%,transparent);transition:transform .12s;
+  }
+  .start:active{transform:scale(.985)}
+  .fineprint{font-size:12px;color:var(--muted);line-height:1.55;margin:11px 2px 0;text-align:center}
+
+  .ending{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;justify-content:safe center;
+    padding:18px 20px;text-align:center}
+  .ending .stamp{
+    display:inline-block;border:3px solid var(--accent);color:var(--accent);border-radius:14px;
+    padding:6px 14px;font-weight:900;letter-spacing:.3em;font-size:12.5px;transform:rotate(-3deg);align-self:center;
+  }
+  .ending h1{font-size:29px;line-height:1.25;margin:13px 0 0;font-weight:900}
+  .ending .verdict{font-size:14.5px;line-height:1.68;color:var(--muted);margin:11px 0 0;text-align:left}
+  .captain-note{
+    margin:13px 0 0;background:var(--card2);border:1px solid var(--line);border-radius:16px;
+    padding:11px 14px;text-align:left;font-size:14.5px;line-height:1.62;
+  }
+  .captain-note b{display:block;font-size:12.5px;letter-spacing:.18em;color:var(--muted);margin-bottom:5px}
+  .final-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:13px 0 2px}
+  /* 等级牌四格：数字与名称在各自格内居中（.pass 为左对齐，需在此覆盖） */
+  .final-stats .fs{background:var(--card2);border:1px solid var(--line);border-radius:15px;padding:9px 4px;text-align:center}
+  .final-stats .fs .n{font-size:20px;font-weight:900;font-variant-numeric:tabular-nums}
+  .final-stats .fs .l{font-size:11.5px;font-weight:700;color:var(--muted);margin-top:2px}
+  .end-actions{display:grid;gap:9px;margin-top:15px}
+  .ghost{
+    display:block;width:100%;padding:13px;border-radius:16px;border:2px solid var(--line);
+    background:var(--card);font-size:16px;font-weight:900;min-height:52px;transition:transform .12s;
+  }
+  .ghost:active{transform:scale(.985)}
+  .toast{
+    position:fixed;left:50%;bottom:calc(76px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    transform:translate(-50%,16px);background:var(--ink);color:var(--card);
+    padding:11px 20px;border-radius:999px;font-size:14.5px;font-weight:800;opacity:0;pointer-events:none;
+    transition:opacity .25s,transform .25s;z-index:9;white-space:nowrap;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  /* ---------- Feedback fx ---------- */
+  /* 点继续转场：情境卡向左滑出淡出，下一轮从右滑入，只动 transform/opacity */
+  .card.turn-out{transition:transform .17s ease-in,opacity .17s ease-in;
+    transform:translateX(-28px);opacity:0}
+  .card.turn-in-start{transform:translateX(28px);opacity:0}
+  .card.turn-in{transition:transform .24s cubic-bezier(.22,1,.36,1),opacity .24s ease-out;
+    transform:translateX(0);opacity:1}
+  .stat.flash-up{box-shadow:inset 0 0 0 1px var(--line),0 0 0 3px color-mix(in srgb,var(--good) 45%,transparent)}
+  .stat.flash-down{box-shadow:inset 0 0 0 1px var(--line),0 0 0 3px color-mix(in srgb,var(--bad) 45%,transparent)}
+  .stat.low{box-shadow:inset 0 0 0 1.5px var(--bad);animation:lowPulse 1s ease-in-out infinite}
+  .stat.low .stat-text:not(.on-fill) .val{color:var(--bad)}
+  @keyframes lowPulse{50%{opacity:.45}}
+  .result.tier-jackpot,.result.tier-good,.result.tier-ok{
+    background:color-mix(in srgb,var(--good) 10%,var(--card));border-color:color-mix(in srgb,var(--good) 45%,var(--line))}
+  .result.tier-bad,.result.tier-disaster{
+    background:color-mix(in srgb,var(--bad) 9%,var(--card));border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
+  .result.tier-meh{background:color-mix(in srgb,var(--energy) 10%,var(--card));
+    border-color:color-mix(in srgb,var(--energy) 45%,var(--line))}
+  .choice.picked.fb-good{border-color:var(--good);background:color-mix(in srgb,var(--good) 10%,var(--card))}
+  .choice.picked.fb-good .key{background:var(--good);border-color:var(--good)}
+  .choice.picked.fb-bad{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 9%,var(--card))}
+  .choice.picked.fb-bad .key{background:var(--bad);border-color:var(--bad)}
+  .card.shake{animation:shake .45s ease}
+  .card.shake-big{animation:shakeBig .6s ease}
+  @keyframes shake{20%{transform:translateX(-6px)}40%{transform:translateX(5px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+  @keyframes shakeBig{15%{transform:translate(-9px,2px) rotate(-.6deg)}35%{transform:translate(8px,-2px) rotate(.6deg)}
+    55%{transform:translate(-7px,1px)}75%{transform:translate(5px,-1px)}90%{transform:translate(-2px,0)}}
+  .card.pop{animation:popCard .5s cubic-bezier(.22,1,.36,1)}
+  @keyframes popCard{35%{transform:scale(1.018)}}
+  #flash{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:8}
+  #flash.flash-red{background:radial-gradient(ellipse at center,transparent 52%,color-mix(in srgb,var(--bad) 55%,transparent));
+    animation:flashFade .6s ease}
+  #flash.flash-green{background:radial-gradient(ellipse at center,transparent 55%,color-mix(in srgb,var(--good) 45%,transparent));
+    animation:flashFade .7s ease}
+  @keyframes flashFade{18%{opacity:1}100%{opacity:0}}
+  #fx{position:fixed;inset:0;pointer-events:none;z-index:9;overflow:hidden}
+  .particle{position:absolute;line-height:1;will-change:transform,opacity}
+  .ending .stamp{animation:stampIn .55s cubic-bezier(.22,1.4,.36,1)}
+  @keyframes stampIn{from{opacity:0;transform:rotate(-14deg) scale(1.9)}to{opacity:1;transform:rotate(-3deg) scale(1)}}
+  .hidden{display:none!important}
+  /* Height tiers, ordered tall -> short so shorter screens win.
+     Base above targets ~844px phones; every tier keeps one screen,
+     no scroll: story whitespace absorbs the difference, sky is fixed. */
+  @media (min-height:900px){
+    .scene-band{padding:19px 20px 4px}
+    h1.title{font-size:26px;margin-top:12px}
+    .story{padding:10px 20px 4px;font-size:16.5px;line-height:1.76}
+    .story p{margin-bottom:10px}
+    .sky-fill{height:96px;margin:10px 18px 2px}
+    .actions{flex-basis:284px;padding:12px 18px 16px}
+    .choice{min-height:56px;padding:15px 16px;font-size:16px;margin-bottom:11px}
+    .result{padding:12px 16px}
+    .result p{font-size:15px;line-height:1.7}
+    .cover-art svg{height:clamp(118px,17dvh,168px)}
+    .cover h1{font-size:39px}
+    .cover .sub{font-size:16px;line-height:1.74}
+  }
+  @media (max-height:820px){
+    .hud{padding:10px 13px 10px;margin-bottom:9px}
+    .stats{margin-top:8px;gap:6px}
+    .stat{height:27px}
+    .scene-band{padding:14px 17px 2px}
+    h1.title{font-size:21.5px;margin-top:8px}
+    .story{padding:7px 17px 2px;font-size:15px;line-height:1.62}
+    .story p{margin-bottom:7px}
+    .sky-fill{height:70px;margin:7px 14px 2px}
+    .actions{flex-basis:240px;padding:10px 14px 13px}
+    .choice{min-height:48px;padding:11px 13px;font-size:14.5px;margin-bottom:9px}
+    .result{padding:10px 13px}
+    .cover-art svg{height:clamp(72px,13dvh,110px)}
+    .cover h1{font-size:30px}
+    .cover .sub{font-size:14.5px;line-height:1.62;margin-top:10px}
+    .rules{margin-top:12px}
+    .start{margin-top:14px;min-height:53px;padding:13px}
+  }
+  @media (max-height:720px){
+    .hud{padding:9px 12px 9px;margin-bottom:8px}
+    .route .port .code{font-size:17px}
+    .meta{margin-top:4px}
+    .stats{margin-top:7px;gap:5px}
+    .stat{height:24px}
+    .stat .stat-text{font-size:12px;padding:0 12px}
+    .scene-band{padding:12px 16px 1px}
+    h1.title{font-size:20px;margin-top:7px}
+    .story{padding:6px 16px 1px;font-size:14.5px;line-height:1.58}
+    .story p{margin-bottom:6px}
+    .sky-fill{height:56px;margin:6px 13px 1px;border-radius:15px}
+    .actions{flex-basis:218px;min-height:186px;padding:9px 13px 11px}
+    .choice{min-height:44px;padding:10px 12px;font-size:14.5px;margin-bottom:8px}
+    .result{padding:9px 12px}
+    .result p{font-size:14px;line-height:1.6}
+    .next{height:46px}
+    .cover-art svg{height:clamp(58px,11dvh,86px)}
+    .cover h1{font-size:27px}
+    .cover .sub{font-size:13.5px;line-height:1.58}
+    .rules{margin-top:10px}
+    .rules span{padding:5px 9px;font-size:12px}
+    .start{margin-top:12px;min-height:50px;padding:12px}
+    .fineprint{display:none}
+  }
+  @media (max-height:640px){
+    .stat{height:21px}
+    .stat .stat-text{font-size:11.5px;padding:0 11px}
+    .scene-band{padding-top:10px}
+    h1.title{font-size:18.5px}
+    .story{font-size:14px;line-height:1.52}
+    .sky-fill{height:46px;margin:5px 12px 0}
+    .actions{flex-basis:198px;min-height:172px;padding:8px 12px 10px}
+    .choice{min-height:42px;padding:9px 11px;font-size:14px;margin-bottom:7px}
+    .result{padding:8px 11px}
+    .result p{font-size:13.5px;line-height:1.55}
+    .cover-art svg{height:50px}
+    .cover h1{font-size:24px}
+    .cover .sub{font-size:13px}
+  }
+  @media (max-width:380px){
+    .wrap{padding-left:11px;padding-right:11px}
+    .hud{padding-left:12px;padding-right:12px}
+    .route{gap:6px}
+    .route .port .code{font-size:17px}
+    .scene-band{padding-left:15px;padding-right:15px}
+    .story{padding-left:15px;padding-right:15px}
+    .actions{padding-left:12px;padding-right:12px}
+    .choice{padding-left:11px;padding-right:11px;gap:9px}
+    .cover{padding-left:17px;padding-right:17px}
+    .ending{padding-left:17px;padding-right:17px}
+  }
+  /* ---------- Boarding-pass ending ---------- */
+  .ending{padding:14px 16px}
+  .pass{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:20px;
+    background:linear-gradient(180deg,var(--card2),var(--card) 34%);
+    box-shadow:0 10px 26px rgba(16,52,96,.14);text-align:left}
+  .pass-head{display:flex;justify-content:space-between;align-items:center;gap:10px;
+    background:linear-gradient(90deg,var(--accent),#ff9a3d);color:#fff;
+    padding:8px 16px;font-size:11.5px;font-weight:900;letter-spacing:.24em}
+  .pass-body{padding:12px 16px 13px;position:relative}
+  .pass-route{display:flex;align-items:center;gap:10px}
+  .pass-route .port-code{font-size:31px;font-weight:900;line-height:1;letter-spacing:.03em}
+  .pass-route .port-name{font-size:12px;font-weight:700;color:var(--muted);margin-top:3px;white-space:nowrap}
+  .pass-route .pr-r{text-align:right}
+  .pass-route .pr-mid{flex:1;min-width:40px;position:relative;height:22px}
+  .pass-route .pr-mid::before{content:"";position:absolute;left:2px;right:2px;top:50%;height:3px;border-radius:3px;
+    background:repeating-linear-gradient(90deg,var(--line) 0 7px,transparent 7px 13px);transform:translateY(-50%)}
+  .pass-route .pr-mid svg{position:absolute;left:50%;top:50%;width:21px;height:21px;fill:var(--accent);
+    transform:translate(-50%,-50%) rotate(90deg)}
+  .pass-meta{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:11px;
+    padding:9px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .pass-meta .pm-l{font-size:10.5px;font-weight:800;letter-spacing:.16em;color:var(--muted)}
+  .pass-meta .pm-v{font-size:13px;font-weight:900;margin-top:2px;white-space:nowrap}
+  .pass-ending{text-align:center;margin-top:11px}
+  .pass-ending h1{font-size:clamp(22px,7.2vw,28px);margin:0;white-space:nowrap}
+  .pass-head .stamp{font-size:11px;padding:3px 9px;letter-spacing:.22em;border-width:2px;
+    border-color:#fff;color:#fff;border-radius:9px;transform:rotate(-3deg)}
+  .ending .verdict{font-size:13.5px;line-height:1.6;margin-top:9px}
+  .captain-note{margin-top:10px;padding:9px 13px;font-size:13.5px;line-height:1.58;
+    background:color-mix(in srgb,var(--accent) 8%,var(--card))}
+  .captain-note b{margin-bottom:3px}
+  .final-stats{margin-top:10px;gap:8px}
+  .final-stats .fs{padding:7px 4px;border-radius:13px}
+  .final-stats .fs .n{font-size:19px}
+  .tear{position:relative;margin:12px -16px 0;border-top:2px dashed var(--line)}
+  .tear i{position:absolute;top:-10px;width:18px;height:18px;border-radius:50%;
+    background:var(--card);border:1.5px solid color-mix(in srgb,var(--ink) 22%,var(--line))}
+  .tear i:first-child{left:-10px}
+  .tear i:last-child{right:-10px}
+  .pass-stub{display:flex;align-items:center;gap:14px;margin-top:11px}
+  .barcode{flex:none;width:40%;height:38px;border-radius:3px;
+    background:repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 5px,
+      var(--ink) 5px 6px,transparent 6px 10px,var(--ink) 10px 13px,transparent 13px 15px,
+      var(--ink) 15px 16px,transparent 16px 19px)}
+  .stub-info{flex:1;min-width:0}
+  .stub-info .si-top{font-size:12.5px;font-weight:900;letter-spacing:.06em;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  .stub-info .si-hint{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.45}
+  .end-actions{grid-template-columns:1fr 1.25fr;margin-top:13px}
+  .end-actions .start,.end-actions .ghost{min-height:52px;padding:12px 8px;font-size:15.5px}
+  @media (max-height:760px){
+    .ending{padding:11px 14px}
+    .pass-body{padding:10px 14px 11px}
+    .pass-route .port-code{font-size:26px}
+    .pass-meta{margin-top:8px;padding:7px 0}
+    .pass-meta .pm-v{font-size:12px}
+    .pass-ending{margin-top:8px}
+    .pass-ending h1{font-size:clamp(20px,6.6vw,24px)}
+    .ending .verdict{font-size:12.5px;line-height:1.52;margin-top:7px}
+    .captain-note{margin-top:8px;padding:8px 11px;font-size:12.5px;line-height:1.52}
+    .final-stats{margin-top:8px}
+    .final-stats .fs{padding:5px 4px}
+    .final-stats .fs .n{font-size:17px}
+    .tear{margin-top:9px}
+    .pass-stub{margin-top:8px}
+    .barcode{height:30px}
+    .stub-info .si-hint{display:none}
+    .end-actions{margin-top:10px}
+    .end-actions .start,.end-actions .ghost{min-height:47px}
+  }
+  @media (min-height:900px){
+    .pass-route .port-code{font-size:34px}
+    .pass-ending h1{font-size:30px}
+    .ending .verdict{font-size:14.5px;line-height:1.68}
+    .captain-note{font-size:14.5px;line-height:1.66}
+    .barcode{height:44px}
+  }
+  /* ---------- 开场动效：按钮缩成圆环 → 上移屏幕正中心 → 展开成飞机，
+     中心横线亮起，上下两半天幕从中间滑开露出情境页（开屏式展开） ---------- */
+  #launchFx{position:fixed;left:0;top:0;width:64px;height:64px;z-index:20;pointer-events:none;
+    will-change:transform,opacity}
+  #launchFx .lm-body{position:absolute;inset:0;border-radius:50%;background:var(--accent);
+    box-shadow:0 14px 30px color-mix(in srgb,var(--accent) 45%,transparent)}
+  #launchFx .lm-ring{position:absolute;inset:0;border-radius:50%;border:3px solid var(--accent);opacity:0}
+  #launchFx .lm-plane{position:absolute;inset:0;display:grid;place-items:center;opacity:0}
+  #launchFx .lm-plane svg{width:52px;height:52px;fill:var(--accent);
+    filter:drop-shadow(0 6px 10px rgba(16,52,96,.30))}
+  #launchFx .lm-dot{position:absolute;width:7px;height:7px;border-radius:50%;background:var(--accent);opacity:0}
+  #launchText{position:fixed;z-index:21;pointer-events:none;color:#fff;font-size:18px;font-weight:900;
+    transform:translate(-50%,-50%);white-space:nowrap;will-change:transform,opacity}
+  /* 天幕：上下两半在屏幕中线相接，滑开时橙色边线随之上下分开 */
+  #curtain{position:fixed;inset:0;z-index:18;overflow:hidden;pointer-events:none}
+  #curtain .cur-half{position:absolute;left:0;width:100%;height:50.5%;will-change:transform,opacity}
+  #curtain .cur-top{top:0;background:linear-gradient(180deg,var(--sky1),var(--sky2));
+    border-bottom:3px solid var(--accent)}
+  #curtain .cur-bot{bottom:0;background:linear-gradient(180deg,var(--sky2),var(--sky1));
+    border-top:3px solid var(--accent)}
+  #curtain .cur-seam{position:absolute;left:0;top:50%;width:100%;height:3px;margin-top:-1.5px;
+    background:var(--accent);box-shadow:0 0 18px 3px color-mix(in srgb,var(--accent) 65%,transparent);
+    transform:scaleX(0);will-change:transform,opacity}
+  .cover.leaving{opacity:0;transform:scale(.985);transition:opacity .6s ease,transform .6s ease}
+  @media (prefers-reduced-motion:reduce){
+    *{animation:none!important;transition:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- HUD -->
+  <section class="hud hidden" id="hud" aria-label="航班状态">
+    <div class="route">
+      <div class="port"><span class="code" id="fromCode">---</span><span class="pname" id="fromName"></span></div>
+      <div class="route-mid">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 15.5v-2l-8.5-5V3.2a1.2 1.2 0 0 0-2.4 0v5.3l-8.5 5v2l8.5-2.6v5l-2.3 1.7v1.5l3.5-1 3.5 1v-1.5L13 17.9v-5l8.5 2.6z"/></svg>
+        <span class="fno" id="flightNo">CA----</span>
+      </div>
+      <div class="port r"><span class="code" id="toCode">---</span><span class="pname" id="toName"></span></div>
+    </div>
+    <div class="meta" id="metaLine"></div>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <!-- Cover -->
+  <main class="card" id="cover">
+    <div class="cover">
+      <div class="cover-art" aria-hidden="true">
+        <svg viewBox="0 0 460 190">
+          <circle cx="392" cy="42" r="26" fill="#ffb03a"/>
+          <g fill="#ffffff" opacity=".85">
+            <ellipse cx="70" cy="46" rx="42" ry="15"/><ellipse cx="104" cy="38" rx="30" ry="13"/>
+            <ellipse cx="330" cy="150" rx="48" ry="15"/><ellipse cx="366" cy="142" rx="30" ry="12"/>
+            <ellipse cx="96" cy="162" rx="36" ry="12"/>
+          </g>
+          <g transform="rotate(-7 230 105)">
+            <path d="M52 118 Q60 96 108 92 L330 84 Q398 82 414 100 Q420 108 406 113 Q380 122 322 124 L120 128 Q62 129 52 118Z" fill="#ffffff" stroke="#dce8f2" stroke-width="3"/>
+            <path d="M96 94 L72 52 Q70 44 79 45 L104 47 L128 90Z" fill="#ff7a29"/>
+            <path d="M212 124 L168 168 Q164 175 173 175 L206 174 L252 126Z" fill="#2f7fe0"/>
+            <path d="M236 90 L282 52 Q288 46 293 52 L296 58 L268 92Z" fill="#2f7fe0" opacity=".75"/>
+            <rect x="112" y="100" width="196" height="9" rx="4.5" fill="#ff7a29"/>
+            <g fill="#10233f">
+              <circle cx="128" cy="104.5" r="2.6" fill="#ffffff"/><circle cx="146" cy="104.5" r="2.6" fill="#ffffff"/>
+              <circle cx="164" cy="104.5" r="2.6" fill="#ffffff"/><circle cx="182" cy="104.5" r="2.6" fill="#ffffff"/>
+              <circle cx="200" cy="104.5" r="2.6" fill="#ffffff"/><circle cx="218" cy="104.5" r="2.6" fill="#ffffff"/>
+              <circle cx="236" cy="104.5" r="2.6" fill="#ffffff"/><circle cx="254" cy="104.5" r="2.6" fill="#ffffff"/>
+              <circle cx="272" cy="104.5" r="2.6" fill="#ffffff"/><circle cx="290" cy="104.5" r="2.6" fill="#ffffff"/>
+              <circle cx="372" cy="98" r="4.5"/><circle cx="386" cy="98" r="4.5"/><circle cx="400" cy="99" r="4"/>
+            </g>
+            <rect x="322" y="96" width="16" height="24" rx="5" fill="none" stroke="#c9d9e8" stroke-width="3"/>
+          </g>
+          <!-- stowaway chicken on the wing -->
+          <g transform="translate(258 142)">
+            <ellipse cx="0" cy="0" rx="13" ry="10" fill="#ffffff" stroke="#dce8f2" stroke-width="2.5"/>
+            <circle cx="11" cy="-8" r="6.5" fill="#ffffff" stroke="#dce8f2" stroke-width="2.5"/>
+            <path d="M7 -14 q2 -6 6 -3 q4 -4 5 1 q-5 3 -11 2Z" fill="#e5484d"/>
+            <path d="M17 -8 l8 2.5 -8 3Z" fill="#ffb03a"/>
+            <circle cx="12.5" cy="-9" r="1.6" fill="#10233f"/>
+            <path d="M-12 -3 q-9 -8 -7 -15 q8 3 11 10Z" fill="#f2f7fc" stroke="#dce8f2" stroke-width="2"/>
+            <path d="M-3 10 v6 M4 10 v6" stroke="#ffb03a" stroke-width="2.5" stroke-linecap="round"/>
+          </g>
+          <!-- suitcase -->
+          <g transform="translate(52 132)">
+            <rect x="8" y="0" width="26" height="10" rx="5" fill="none" stroke="#a96f36" stroke-width="4"/>
+            <rect x="0" y="10" width="44" height="34" rx="7" fill="#2f7fe0"/>
+            <path d="M14 10 v34 M30 10 v34" stroke="#1f5fa8" stroke-width="4"/>
+            <rect x="17" y="22" width="12" height="9" rx="2" fill="#ffb03a"/>
+          </g>
+        </svg>
+      </div>
+      <div class="kicker">今天你当飞行员</div>
+      <h1>副驾驶的<br>一天</h1>
+      <p class="sub">你刚放单，今天跟机长飞一班正班。航线、机型、机长性格<b>每局随机</b>；旅客、雷雨、延误和一只鸡，随时可能找上门。机长手里还攥着你的<b>评价表</b>。</p>
+      <div class="rules">
+        <span>12 轮情境</span><span>每轮 3 个选择</span><span>随机突发事件</span><span>安全 · 准点 · 好感 · 体力</span><span>连选靠谱项攒机组默契</span><span>9 种结局</span>
+      </div>
+      <button class="start" id="startBtn">签到，开始飞</button>
+      <p class="fineprint">纯属胡闹，真实飞行请严格按 SOP。本游戏不含任何真实航班。</p>
+    </div>
+  </main>
+
+  <!-- Scene -->
+  <main class="card hidden" id="sceneCard">
+    <div class="combo-mark hidden" id="comboMark" aria-hidden="true">机组默契×2</div>
+    <div class="scene-band">
+      <div class="glyph" id="glyph" aria-hidden="true"></div>
+      <div class="band-row">
+        <span class="phase" id="phasePill"><b id="phaseName"></b></span>
+      </div>
+      <h1 class="title" id="sceneTitle"></h1>
+    </div>
+    <div class="story" id="sceneText"></div>
+    <div class="sky-fill" id="skyFill" aria-hidden="true">
+      <span class="sun"></span>
+      <span class="cloud c1"></span><span class="cloud c2"></span><span class="cloud c3"></span><span class="cloud c4"></span>
+      <svg class="arc" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <path d="M6 78 Q50 2 94 78" fill="none" stroke="var(--accent)" stroke-width="2.5"
+          stroke-dasharray="0.1 6.5" stroke-linecap="round" vector-effect="non-scaling-stroke" opacity=".55"/>
+        <path class="arc-done" id="arcDone" d="M6 78 Q50 2 94 78" pathLength="100" fill="none"
+          stroke="var(--accent)" stroke-width="3" stroke-dasharray="0 100" stroke-linecap="round"
+          vector-effect="non-scaling-stroke"/>
+      </svg>
+      <div id="skyNodes"></div>
+      <span class="port" style="left:6%"></span>
+      <span class="port" style="left:94%"></span>
+      <span class="port-lab" id="skyFrom" style="left:6%"></span>
+      <span class="port-lab" id="skyTo" style="left:94%"></span>
+      <div class="sky-plane" id="skyPlane">
+        <svg viewBox="0 0 24 24"><path d="M21.5 15.5v-2l-8.5-5V3.2a1.2 1.2 0 0 0-2.4 0v5.3l-8.5 5v2l8.5-2.6v5l-2.3 1.7v1.5l3.5-1 3.5 1v-1.5L13 17.9v-5l8.5 2.6z"/></svg>
+      </div>
+    </div>
+    <div class="actions" id="actions">
+      <div class="choices" id="choices" role="group" aria-label="你的选择"></div>
+      <div class="result hidden" id="result" aria-live="polite">
+        <p id="resultText"></p>
+        <div class="deltas" id="deltas"></div>
+      </div>
+      <button class="next hidden" id="nextBtn">继续</button>
+    </div>
+  </main>
+
+  <!-- Ending -->
+  <main class="card hidden" id="endingCard">
+    <div class="ending">
+      <div class="pass" id="pass">
+        <div class="pass-head"><span>BOARDING PASS</span><span class="stamp">航班结束</span></div>
+        <div class="pass-body">
+          <div class="pass-route">
+            <div><div class="port-code" id="passFromCode">---</div><div class="port-name" id="passFromName"></div></div>
+            <div class="pr-mid" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M21.5 15.5v-2l-8.5-5V3.2a1.2 1.2 0 0 0-2.4 0v5.3l-8.5 5v2l8.5-2.6v5l-2.3 1.7v1.5l3.5-1 3.5 1v-1.5L13 17.9v-5l8.5 2.6z"/></svg>
+            </div>
+            <div class="pr-r"><div class="port-code" id="passToCode">---</div><div class="port-name" id="passToName"></div></div>
+          </div>
+          <div class="pass-meta">
+            <div><div class="pm-l">航班</div><div class="pm-v" id="passFlight"></div></div>
+            <div><div class="pm-l">日期</div><div class="pm-v" id="passDate"></div></div>
+            <div><div class="pm-l">机型</div><div class="pm-v" id="passAircraft"></div></div>
+            <div><div class="pm-l">机长</div><div class="pm-v" id="passCaptain"></div></div>
+          </div>
+          <div class="pass-ending"><h1 id="endTitle"></h1></div>
+          <p class="verdict" id="endVerdict"></p>
+          <div class="captain-note"><b id="endNoteLab">机长留言</b><span id="endNote"></span></div>
+          <div class="final-stats" id="finalStats"></div>
+          <div class="tear" aria-hidden="true"><i></i><i></i></div>
+          <div class="pass-stub">
+            <div class="barcode" aria-hidden="true"></div>
+            <div class="stub-info">
+              <div class="si-top" id="stubTop"></div>
+              <div class="si-hint">截图这张登机牌，晒到评论区比一比</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="end-actions">
+        <button class="start" id="againBtn" style="margin-top:0">再飞一班</button>
+        <button class="ghost" id="copyBtn">复制结局去晒</button>
+      </div>
+    </div>
+  </main>
+
+</div>
+<div class="toast" id="toast">已复制</div>
+<div id="flash" aria-hidden="true"></div>
+<div id="fx" aria-hidden="true"></div>
+<div id="launchFx" class="hidden" aria-hidden="true">
+  <div class="lm-ring"></div><div class="lm-body"></div>
+  <span class="lm-dot" style="left:-14px;bottom:2px"></span>
+  <span class="lm-dot" style="left:-30px;bottom:-12px"></span>
+  <span class="lm-dot" style="left:-46px;bottom:-26px"></span>
+  <div class="lm-plane"><svg viewBox="0 0 24 24"><path d="M21.5 15.5v-2l-8.5-5V3.2a1.2 1.2 0 0 0-2.4 0v5.3l-8.5 5v2l8.5-2.6v5l-2.3 1.7v1.5l3.5-1 3.5 1v-1.5L13 17.9v-5l8.5 2.6z"/></svg></div>
+</div>
+<div id="launchText" class="hidden" aria-hidden="true"></div>
+<div id="curtain" class="hidden" aria-hidden="true">
+  <div class="cur-half cur-top"></div><div class="cur-half cur-bot"></div><div class="cur-seam"></div>
+</div>
+
+<script>
+"use strict";
+/* 数值顺序：安全 / 准点 / 机长好感 / 体力 */
+var STATS = [
+  { key:"safety",  label:"安全",     color:"var(--safety)", fill:"#0d8a43" },
+  { key:"time",    label:"准点",     color:"var(--time)",   fill:"#1f6fd0" },
+  { key:"favor",   label:"好感",     color:"var(--favor)",  fill:"#d93a63" },
+  { key:"energy",  label:"体力",     color:"var(--energy)", fill:"#c97e00" }
+];
+var START = { safety:72, time:68, favor:56, energy:76 };
+
+var ROUTES = [
+  { from:["PEK","北京首都"], to:["SHA","上海虹桥"] },
+  { from:["CAN","广州白云"], to:["CTU","成都双流"] },
+  { from:["HGH","杭州萧山"], to:["SZX","深圳宝安"] },
+  { from:["XIY","西安咸阳"], to:["KMG","昆明长水"] },
+  { from:["CKG","重庆江北"], to:["XMN","厦门高崎"] },
+  { from:["TAO","青岛胶东"], to:["CSX","长沙黄花"] },
+  { from:["NKG","南京禄口"], to:["KWE","贵阳龙洞堡"] },
+  { from:["TSN","天津滨海"], to:["SYX","三亚凤凰"] },
+  { from:["WUH","武汉天河"], to:["URC","乌鲁木齐"] },
+  { from:["HAK","海口美兰"], to:["HRB","哈尔滨"] },
+  { from:["DLC","大连周水子"], to:["SHE","沈阳桃仙"] },
+  { from:["FOC","福州长乐"], to:["LHW","兰州中川"] }
+];
+var AIRCRAFT = ["A320neo","B737-800","A330-300","B787-9","C919"];
+/* 机长性格：影响好感增减倍率 */
+var CAPTAINS = [
+  { id:"strict", name:"严厉型机长", desc:"夸人按字收费，扣分从不手软", gain:0.8, loss:1.3 },
+  { id:"zen", name:"佛系型机长", desc:"脾气好，但别蹬鼻子上脸", gain:1.1, loss:0.7 },
+  { id:"chatty", name:"话痨型机长", desc:"一路讲段子，评价表也写段子", gain:1.0, loss:1.0 }
+];
+
+/* 情境池：每局从各阶段抽取，巡航段抽 4 个，再插入 2 个突发事件 */
+var SLOTS = {
+sign: [
+{ phase:"航前准备", glyph:"签", title:"机长已经到了",
+  text:"<p>签到室里，机长端着保温杯看你，杯子上写着「飞行平安，工资翻倍」。</p><p><span class=\"who\">机长：</span>「昨晚干嘛去了？先说好，我评价表上可就三行字。」</p>",
+  choices:[
+    { t:"「背了一晚上 SOP 和记忆项目。」", r:"机长点点头，在评价表上写了个「稳」。但你背到凌晨一点，眼皮现在有自己的想法。", d:[4,0,10,-16] },
+    { t:"「刷《胡闹航班》刷到两点，研究机组协作。」", r:"机长沉默三秒：「那游戏里爬机翼修发动机，你也打算学？」评价表上多了一个问号。", d:[0,0,-8,-14], chaos:1, flag:"game" },
+    { t:"双手递上两杯咖啡：「机长，您的美式，我的续命。」", r:"机长接过咖啡，表情肉眼可见地柔和了。江湖不是打打杀杀，江湖是凌晨四点的咖啡。", d:[0,-2,14,6], flag:"coffee" }
+  ]},
+{ phase:"航前准备", glyph:"闹", title:"凌晨三点的闹钟",
+  text:"<p>红眼航班，闹钟响的时候天还是黑的。你坐在床边，灵魂还在被窝里谈判。</p><p>手机弹出机组群消息：「都醒了没？别迟到。」</p>",
+  choices:[
+    { t:"昨晚早睡，洗漱吃饭，提前到场", r:"你精神抖擞地走进签到室，机长多看了你两眼：「这状态，像个飞行员。」", d:[4,2,6,10] },
+    { t:"通宵打游戏，靠意志力爬起来", r:"你到了，但灵魂没到。机长看着你飘忽的眼神，在评价表上先画了个圈。", d:[-4,0,-6,-18], chaos:1, flag:"game" },
+    { t:"浓茶灌下去，风油精涂太阳穴", r:"提神效果立竿见影，就是整个驾驶舱都是风油精味。机长：「你这是把自己腌入味了？」", d:[0,0,2,-6], chaos:1 }
+  ]},
+{ phase:"航前准备", glyph:"迟", title:"机长还没到",
+  text:"<p>准备室里，乘务组都到齐了，唯独机长不见踪影。签派打来电话：「你们机长呢？」</p><p>全屋子人齐刷刷看向你——你是机组里离机长最近的人。</p>",
+  choices:[
+    { t:"先做航前准备，核对资料，同时联系机长", r:"你把航图、天气、油量先核对了一遍，机长踩着点冲进来：「路上堵车。准备做完了？不错，没干等。」", d:[6,2,8,-4] },
+    { t:"在机组群里连发三条：「机长？？？」", r:"机长回了个定位，离机场还有两公里，又回一句：「催命呢？」评价表还没开始写，你先欠了一笔。", d:[0,-2,-6,2], chaos:1 },
+    { t:"下楼买两杯咖啡，边等边把资料看完", r:"机长到的时候，咖啡是热的，资料是齐的。他接过咖啡：「会办事。」", d:[4,0,10,2], flag:"coffee" }
+  ]},
+{ phase:"航前准备", glyph:"换", title:"排班临时换了机长",
+  text:"<p>签到时系统弹出通知：原机长临时换班，今天带你飞的是一位你从没见过的机长。</p><p>他推门进来，扫了你一眼：「新来的？」</p>",
+  choices:[
+    { t:"主动自我介绍，汇报航前准备情况", r:"你把航线、天气、注意事项一条条报完。机长点头：「准备充分。走，边飞边聊。」第一印象拉满。", d:[6,2,10,-4] },
+    { t:"装老油条：「放心，我飞这条线八百回了。」", r:"机长淡淡道：「是吗？我查了你的记录，这是你第三班。」准备室里安静得能听见空调声。", d:[-2,0,-10,0], chaos:1 },
+    { t:"小声问：「机长，您的评价表……严吗？」", r:"机长乐了：「看你表现。问这句，说明你在乎。在乎是好事。」", d:[0,0,4,-2], chaos:1 }
+  ]},
+{ phase:"航前准备", glyph:"电", title:"准备室系统崩了",
+  text:"<p>签到系统突然白屏，EFB 上的放行资料也刷不出来。离关舱门还有五十分钟。</p><p>乘务长探头：「副驾，资料呢？」</p>",
+  choices:[
+    { t:"联系签派，用备份程序逐项核对放行资料", r:"电话里一条条核对完，纸质备份也打印好了。机长：「系统会崩，程序不能崩。你处理得对。」", d:[8,-4,8,-6] },
+    { t:"凭记忆签到：「这条线我熟，不用看资料。」", r:"机长按住你的手：「熟？目的地跑道今天关闭一条，你知道吗？」你冷汗下来了——资料里刚更新的。", d:[-14,2,-12,0], chaos:1 },
+    { t:"干等系统恢复，顺便刷手机", r:"系统二十分钟后恢复，准备时间被压缩到极限，全机组一路小跑。机长：「等，是最贵的处置。」", d:[-4,-10,-6,4] }
+  ]},
+{ phase:"航前准备", glyph:"更", title:"航前资料临时更新",
+  text:"<p>刚做完准备，签派发来更新：目的地一条跑道临时关闭，备降场天气转差，油量需要重新算。</p><p>机长把新资料推给你：「你来。」</p>",
+  choices:[
+    { t:"逐条核对更新，重新计算油量和备降方案", r:"新方案算完，油多加了二十分钟的量。机长扫一眼：「细。飞行员的命，一半在准备室里。」", d:[10,-4,10,-6] },
+    { t:"只看标题：「跑道关一条而已，不影响。」", r:"机长敲敲资料：「备降场也变了，油不够。你这『不影响』，差点把我们影响到备降场外头去。」", d:[-14,2,-12,2], chaos:1 },
+    { t:"打电话请签派把更新逐条讲一遍", r:"签派讲得清楚，你记得认真。机长：「不懂就问，不丢人。装懂才丢人。」", d:[6,-2,6,-4] }
+  ]},
+{ phase:"航前准备", glyph:"堵", title:"机组车堵在路上了",
+  text:"<p>机组车在高架上纹丝不动，导航显示还要堵二十五分钟。机长坐在前排，保温杯都快捏变形了。</p><p>签派在群里问：「机组到哪了？」</p>",
+  choices:[
+    { t:"联系签派说明情况，车上先复习航线资料", r:"签派提前协调了地面保障，你在车上把进离场程序过了一遍。到场后无缝衔接，机长：「堵车不堵脑子，好。」", d:[6,-2,8,-2] },
+    { t:"怂恿司机抄应急车道：「我们赶飞机！」", r:"司机摇头，机长回头瞪你：「赶飞机也不能违法。飞行员，规矩意识呢？」", d:[-6,0,-10,0], chaos:1 },
+    { t:"靠在座椅上补觉，养精蓄锐", r:"你睡了二十分钟，醒来神清气爽，就是机长看你的眼神有点复杂：「心态……真好。」", d:[0,-4,-4,12] }
+  ]}
+],
+walk: [
+{ phase:"绕机检查", glyph:"鸡", title:"轮胎旁边有位原住民",
+  text:"<p>你拿着手电绕机检查，走到主起落架，一只鸡正蹲在轮胎边上看你，眼神比你还清醒。</p><p>地面机务路过：「别管它，它在这片混了三年了，资历比你老。」</p>",
+  choices:[
+    { t:"按程序报告，确认鸡离开活动区再继续检查", r:"你认认真真报了机务和机长，鸡被请到了草坪上。慢是慢了点，但机长说：「这叫职业习惯。」", d:[8,-6,6,-4] },
+    { t:"蹲下跟鸡对视，看谁先眨眼", r:"你输了。鸡眨都没眨，还歪头看你，仿佛在说：就这？机长在驾驶舱窗口看完了全程。", d:[-4,-4,-8,-2], chaos:1 },
+    { t:"拍照发机组群，配文「新同事已到岗」", r:"群里秒回一排「哈哈哈哈」，签派还问要不要给它排班。你没注意，鸡趁乱溜进了行李车方向……", d:[-6,-4,2,2], chaos:1, flag:"chicken" }
+  ]},
+{ phase:"绕机检查", glyph:"钉", title:"轮胎上扎了颗钉子",
+  text:"<p>绕机到一半，你发现轮胎上扎着一颗钉子。机务蹲下看了看：「小事，拔了就行。」</p><p>机长在旁边不说话，就看着你怎么处理。</p>",
+  choices:[
+    { t:"「按手册查标准，该换就换。」", r:"查完标准，轮胎在可放行范围外，老老实实换了。耽误了几分钟，机长：「对，标准不是摆设。」", d:[10,-8,8,-6] },
+    { t:"拔掉钉子，当没看见", r:"机长一把按住你的手：「你拔的不是钉子，是我的职业生涯。」轮胎换了，你被记了一笔大的。", d:[-16,4,-14,-2], chaos:1 },
+    { t:"踢两脚轮胎，听声辨位", r:"机长：「你这是在给轮胎把脉？」机务笑出了声，最后还是按手册查了标准。", d:[-8,-4,-8,-8], chaos:1 }
+  ]},
+{ phase:"绕机检查", glyph:"套", title:"皮托管套还没摘",
+  text:"<p>绕机走到机头，你发现皮托管的保护套还挂着，飘带在风里晃。机务在远处忙别的。</p><p>这东西要是带着上天，空速表就成摆设了。</p>",
+  choices:[
+    { t:"按检查单逐项确认所有堵盖飘带已移除，并报告", r:"你把全机堵盖飘带清点了一遍，确认无误才报告机长。机长：「绕机绕的就是这份较真。」", d:[10,-4,8,-4] },
+    { t:"自己摘了揣兜里，当无事发生", r:"机长在驾驶舱窗口看见了：「摘了为什么不报告？清点程序呢？」套是摘了，程序分扣了。", d:[-6,2,-8,0], chaos:1 },
+    { t:"拍照发群：「看看，谁的活没干完？」", r:"机务在群里回了个尴尬表情，跑来处理。机长说：「发现问题是本事，解决问题才是。」", d:[-2,-4,0,2], chaos:1 }
+  ]},
+{ phase:"绕机检查", glyph:"窝", title:"发动机进气道有异物",
+  text:"<p>检查发动机时，你在进气道边缘发现一团干草和树枝——像是鸟筑的巢。</p><p>机务凑过来看：「哟，免费装修。」</p>",
+  choices:[
+    { t:"报告机长和机务，清理并检查发动机内部", r:"机务清理完又做了内部检查，确认无损伤才放行。耽误了几分钟，机长：「异物这事，查多细都不为过。」", d:[10,-6,8,-4] },
+    { t:"伸手进去掏，掏干净就行", r:"机长一把拽住你：「发动机里有什么你知道吗？手还要不要了？」机务拿着专用工具过来，你默默收回手。", d:[-12,0,-12,-2], chaos:1 },
+    { t:"「起飞一吹就没了，不用管。」", r:"机长脸一沉：「吹进发动机里，叶片就废了。异物处置程序，回去背。」", d:[-14,4,-14,0], chaos:1 }
+  ]},
+{ phase:"绕机检查", glyph:"油", title:"加油量对不上",
+  text:"<p>加油单上写的数字，和驾驶舱油量表差了几百公斤。加油员挠头：「表可能有点误差……」</p><p>机长看向你：「信哪个？」</p>",
+  choices:[
+    { t:"核对加油单、密度和油量表，查清差异再签字", r:"查下来是密度换算口径不同，实际油量足够且准确。机长：「油这东西，差一公斤都要问清楚。」", d:[10,-4,10,-6] },
+    { t:"「差不多就行，签字吧。」", r:"机长把笔收回去：「差不多？油量差几百公斤叫差不多？今天这课，你记一辈子。」", d:[-14,2,-14,0], chaos:1 },
+    { t:"让加油员再加一点，凑个整数", r:"加油员愣住，机长扶额：「油是按计划加的，不是凑单满减。」最后还是老老实实核对了数字。", d:[-6,-4,-8,0], chaos:1 }
+  ]},
+{ phase:"绕机检查", glyph:"漏", title:"地面有一滩油渍",
+  text:"<p>主起落架下方，地面有一滩新鲜的油渍，还在慢慢扩大。</p><p>机务蹲下摸了摸：「液压油。有点渗。」</p>",
+  choices:[
+    { t:"按手册查渗漏标准，确认在放行范围内并记录", r:"查完标准，渗漏量在允许范围内，做了记录和监控标记。机长：「查标准、留记录，这就是专业。」", d:[10,-4,8,-4] },
+    { t:"拿抹布擦干净，眼不见为净", r:"机长：「你擦掉的是油渍，还是证据？」机务重新检查了一遍，你的评价表上多了一行。", d:[-14,2,-14,-2], chaos:1 },
+    { t:"踩一脚试试滑不滑，判断油种", r:"机长看着你鞋底的油：「判断出来了吗？判断出来也得查手册。鞋，回去自己刷。」", d:[-8,-2,-8,-4], chaos:1 }
+  ]}
+],
+board: [
+{ phase:"登机推出", glyph:"延", title:"客舱快坐不住了",
+  text:"<p>旅客已登机坐满，舱门关了，推出却一再推迟，客舱躁动、呼唤铃此起彼伏。乘务长探头进来：「副驾，广播安抚一下吧。」机长把话筒推给你：「你来，练练。」</p>",
+  choices:[
+    { t:"如实广播延误原因和预计推出时间", r:"你把等待原因、预计推出时间、后续安排说得明明白白，客舱安静了大半。乘务长竖起大拇指。", d:[2,2,8,-4] },
+    { t:"广播：「别急，马上就飞，眼睛一闭就到了。」", r:"旅客追问：「到底还要等多久？」呼唤铃按得更响了，乘务长亲自上阵救火，机长在旁边摇头：「敷衍的话，旅客一听就懂。」", d:[-2,-2,-6,2], chaos:1 },
+    { t:"躲在驾驶舱装忙，假装没听见", r:"乘务长独自安抚了整个客舱。起飞后她路过驾驶舱，眼神能杀人。机长：「机组协作，记住了？」", d:[0,-4,-10,4] }
+  ]},
+{ phase:"登机推出", glyph:"窗", title:"能不能开窗透透气",
+  text:"<p>一位大爷拦住路过的你，一脸认真：「小伙子，我坐靠窗，能不能把窗户打开透透气？飞机上太闷。」</p><p>周围旅客齐刷刷看过来。</p>",
+  choices:[
+    { t:"耐心解释高空开窗的后果，帮他调通风口", r:"大爷恍然大悟：「原来窗户是焊死的。」你帮他把通风口开到最大，他满意地坐下了。", d:[2,0,8,-4] },
+    { t:"「能开，就是风有点大，您抓稳。」", r:"大爷当真了，开始研究窗户怎么开。乘务员赶紧过来安抚，机长听说后笑到扶墙，又扣了你一笔。", d:[-6,0,-8,2], chaos:1 },
+    { t:"请乘务长处理，自己回去做起飞准备", r:"分工明确，准备没耽误。机长：「知道什么事该谁干，也是本事。」", d:[6,2,6,-2] }
+  ]},
+{ phase:"登机推出", glyph:"箱", title:"超大行李堵住过道",
+  text:"<p>一位旅客拖着个比人还宽的行李箱，卡在过道中间，后面排起长队。乘务长在电台里求助。</p><p>机长：「你去看看，顺便练练协调。」</p>",
+  choices:[
+    { t:"协调乘务组把行李托运，安抚旅客情绪", r:"行李顺利托运，旅客也理解了。登机恢复秩序，乘务长冲你竖大拇指。机长：「协调能力，也是飞行员的本事。」", d:[4,-2,8,-4] },
+    { t:"帮旅客硬塞进行李架，塞进去为止", r:"行李架关不上，箱子还压到了别人的包。乘务组返工托运，耽误的时间翻倍。", d:[-4,-8,-6,-8], chaos:1 },
+    { t:"「抱着吧，起飞时抓紧点。」", r:"乘务长在电台那头沉默了。机长：「行李不固定，颠簸时就是凶器。回去把客舱安全再看一遍。」", d:[-10,0,-10,0], chaos:1 }
+  ]},
+{ phase:"登机推出", glyph:"推", title:"推出时拖车出故障",
+  text:"<p>飞机刚推出一半，地面指挥员紧急打手势示意停车——拖车的剪切销断了，飞机停在机坪上。</p><p>地面管制在电台里问：「你们什么情况？」</p>",
+  choices:[
+    { t:"设好停留刹车，报告地面管制和机长，按程序等待处置", r:"你报告得清楚，地面换了拖车重新连接。机长：「地面处置不慌，报告及时，这就对了。」", d:[8,-8,8,-4] },
+    { t:"「继续推，马上就到位了。」", r:"机长立刻制止：「剪切销断了还推？你想把前起落架推废？」飞机原地等待，评价表先记一笔。", d:[-14,0,-14,0], chaos:1 },
+    { t:"下飞机帮忙推一把", r:"机长在窗口看着你：「一百多吨的飞机，你推得动？上来，程序处置。」地面人员笑弯了腰。", d:[-6,-6,-8,-10], chaos:1 }
+  ]},
+{ phase:"登机推出", glyph:"数", title:"旅客人数对不上",
+  text:"<p>关舱门前清点，客舱人数比舱单多了一个。乘务长报告：「多一位，找不到是谁。」</p><p>推出时间已经到了，地面在催。</p>",
+  choices:[
+    { t:"重新清点核对舱单，查清再关门", r:"查下来是位转机旅客坐错了航班，送下飞机后人数对上了。机长：「人数不对，舱门就不能关。记住了。」", d:[10,-8,8,-4] },
+    { t:"「多一个而已，先推出再说。」", r:"机长按住舱门：「多一个人，重量、配平、安全全是问题。『而已』这两个字，天上禁用。」", d:[-16,4,-14,0], chaos:1 },
+    { t:"广播：「坐错飞机的朋友，请自觉举手。」", r:"全客舱东张西望，居然真有人举手。问题解决了，但机长说：「有效，下次先报告我再广播。」", d:[2,-4,0,-2], chaos:1 }
+  ]},
+{ phase:"登机推出", glyph:"桥", title:"廊桥撤不走了",
+  text:"<p>旅客登机完毕，廊桥却卡住撤不回去，地面人员围着操作台满头大汗。</p><p>地面管制在电台里催问推出时间，机长看向你：「你来回复。」</p>",
+  choices:[
+    { t:"报告地面管制延迟推出，协调地面维修廊桥", r:"你把情况报告清楚，地面管制调整了推出顺序。廊桥修好后顺利推出，机长：「报告及时，地面才好配合。」", d:[6,-8,6,-2] },
+    { t:"「绕开廊桥，滑出去算了。」", r:"机长：「廊桥还连着飞机呢，你滑一个试试？」你想象了一下那个画面，默默收回了这句话。", d:[-14,0,-14,0], chaos:1 },
+    { t:"探头出去喊：「师傅，重启试试！」", r:"地面师傅还真重启了，廊桥动了。全场鼓掌，机长小声说：「这招……下次别用，丢人。」", d:[0,-2,-2,2], chaos:1 }
+  ]}
+],
+takeoff: [
+{ phase:"滑行起飞", glyph:"飞", title:"V1 喊话时刻",
+  text:"<p>跑道上加速，速度表一路往上蹿。轮到你喊关键速度，机长余光瞟着你。</p><p>你脑子里突然闪过昨晚刷的游戏画面——</p>",
+  alt:{ flag:"game", text:"<p>跑道上加速，速度表一路往上蹿。轮到你喊关键速度。</p><p>机长忽然开口：「提醒你，这不是游戏，喊错了没法读档。」</p>" },
+  choices:[
+    { t:"标准喊话：「V1！」干脆利落", r:"机长抬轮，飞机离地。这一嗓子喊得他挑不出毛病，评价表上又添一行好话。", d:[8,4,8,-4] },
+    { t:"脱口而出：「芜湖，起飞！」", r:"飞机是起飞了，机长的脸也黑了。「芜湖是地名，不是喊话。」你决定今晚回去把标准喊话抄十遍。", d:[-6,2,-12,2], chaos:1 },
+    { t:"紧张到喊成「V……V……到了！」", r:"机长自己补了喊话，抬轮时机没耽误。爬升后他说：「第一次都这样，下次提前在心里过一遍。」", d:[-4,0,-4,-6] }
+  ]},
+{ phase:"滑行起飞", glyph:"风", title:"侧风天，机长让你飞",
+  text:"<p>跑道侧风不小，机长把操纵交给你：「这段你飞，我看着。」</p><p>飞机在跑道上微微摆动，你的手心开始出汗。</p>",
+  choices:[
+    { t:"按标准修正侧风，稳稳抬轮", r:"修正量恰到好处，飞机干净利落地离地。机长：「手上有活，不错。」", d:[10,2,12,-8] },
+    { t:"闭眼拉杆，心中默念菩萨保佑", r:"机长一把接管操纵，飞机晃了两下才稳住。「菩萨不负责这一段，我负责。睁眼！」", d:[-16,0,-16,-4], chaos:1 },
+    { t:"坦白：「机长，这风我没把握，您来。」", r:"机长接过操纵，语气反而缓和了：「知道自己边界在哪，比硬撑强。看我怎么修正。」", d:[6,-4,2,-2] }
+  ]},
+{ phase:"滑行起飞", glyph:"滑", title:"滑行路线像迷宫",
+  text:"<p>大型机场滑行道纵横交错，管制给了一串滑行指令：左转、右转、穿越跑道、在等待点等待……</p><p>前面一架飞机正往你意想不到的方向滑。</p>",
+  choices:[
+    { t:"对照机场图逐段确认，不确定就停下问管制", r:"你一段段核对，滑得稳稳当当。机长：「地面滑行也是飞行，迷路一次，报告写三天。」", d:[8,-2,8,-4] },
+    { t:"跟着前面那架飞机走，它去哪你去哪", r:"前面那架是去维修区的。机长一脚刹车：「跟飞跟到机库，你是想提前下班？」", d:[-10,-8,-12,0], chaos:1 },
+    { t:"凭感觉滑，机场图太难看", r:"机长把机场图拍在你面前：「感觉？飞行员不靠感觉，靠图。看，咱们在这儿。」", d:[-12,-4,-12,-2], chaos:1 }
+  ]},
+{ phase:"滑行起飞", glyph:"启", title:"发动机启动参数异常",
+  text:"<p>启动二发时，排气温度往上蹿得比平时快，眼看要逼近红线。</p><p>机长盯着仪表，没说话——在等你反应。</p>",
+  choices:[
+    { t:"立即按检查单处置，关断启动并报告机务", r:"你动作干脆，温度稳住了。机务检查后确认是传感器漂移。机长：「参数异常先处置，犹豫最要命。」", d:[10,-8,10,-6] },
+    { t:"再等几秒看看，说不定自己降下来", r:"机长一把关断：「等？温度红线不等人。刚才那几秒，够烧坏一台发动机。」", d:[-16,-4,-16,-2], chaos:1 },
+    { t:"「仪表误差吧，继续启动。」", r:"机长脸一沉：「没确认之前，没有『误差』这个词。关断，检查。」评价表上重重一笔。", d:[-14,2,-14,0], chaos:1 }
+  ]},
+{ phase:"滑行起飞", glyph:"厕", title:"起飞前客舱来电",
+  text:"<p>飞机已进跑道对正，塔台给了起飞许可。就在这时客舱呼叫：一位旅客解开安全带站起来，要去厕所。</p><p>机长看向你：「怎么办？」</p>",
+  choices:[
+    { t:"报告塔台延迟起飞，等客舱准备好", r:"飞机脱离跑道，在滑行道上等待，旅客坐好后重新进跑道起飞。机长：「客舱没准备好，起飞许可也得让。」", d:[10,-8,8,-4] },
+    { t:"「马上就飞了，让他坐下就行。」", r:"机长拒绝起飞：「站着的旅客在起飞滑跑中摔倒，谁负责？等。」你默默报告了塔台。", d:[-12,4,-12,0], chaos:1 },
+    { t:"广播：「厕所的朋友，起飞了，抓稳！」", r:"旅客吓得立刻坐下系好安全带，全客舱都在笑。机长：「有效，但程序上先报告塔台。」", d:[2,-2,0,-2], chaos:1 }
+  ]},
+{ phase:"滑行起飞", glyph:"鸟", title:"跑道上空有鸟群",
+  text:"<p>塔台刚给起飞许可，你看见跑道尽头上空，一群鸟正慢悠悠地横穿。</p><p>机长把手放在油门上，看你。</p>",
+  choices:[
+    { t:"报告塔台鸟群活动，申请延迟起飞", r:"塔台立刻指挥驱鸟，鸟群散了才重新给出起飞许可。机长：「鸟撞的代价，一台发动机起步。等得对。」", d:[10,-6,8,-2] },
+    { t:"「加速冲过去，鸟会躲的。」", r:"机长收回油门：「鸟躲不躲我不知道，我知道你这想法很危险。等。」", d:[-16,4,-16,0], chaos:1 },
+    { t:"按喇叭赶鸟", r:"你按了半天，驾驶舱里只有机长的笑声：「飞机没喇叭。报告塔台，驱鸟车有办法。」", d:[-4,-4,-6,2], chaos:1 }
+  ]}
+],
+climb: [
+{ phase:"爬升", glyph:"冰", title:"爬升穿越结冰云层",
+  text:"<p>飞机爬升穿云，风挡边缘开始结起一层薄冰，发动机进气道也挂了霜。</p><p>机长：「看仪表，说处置。」</p>",
+  choices:[
+    { t:"按程序打开防冰系统，监控结冰情况", r:"防冰一开，冰层慢慢化掉。你全程监控参数，机长：「结冰处置，时机就是一切。」", d:[10,-2,8,-4] },
+    { t:"「薄薄一层，穿过去就没了，省点油。」", r:"机长直接打开防冰：「省油省到机翼结冰，升力没了你拿什么省？」评价表记一笔。", d:[-14,2,-12,0], chaos:1 },
+    { t:"左右晃机翼，把冰甩掉", r:"飞机晃了两下，冰没掉，客舱呼唤铃响成一片。机长：「甩冰靠防冰系统，不靠体操。」", d:[-10,-2,-10,-4], chaos:1 }
+  ]},
+{ phase:"爬升", glyph:"压", title:"座舱高度爬得有点快",
+  text:"<p>爬升中你注意到座舱高度上升速率比平时快，耳朵也开始有点胀。</p><p>机长在看航图，好像还没注意到。</p>",
+  choices:[
+    { t:"立即提醒机长，核查增压系统按检查单处置", r:"查下来是增压模式设置问题，调整后恢复正常。机长：「监控仪表、及时报告，这就是副驾驶的价值。」", d:[10,0,10,-4] },
+    { t:"捏着鼻子鼓气，先忍一忍", r:"耳朵越来越胀，你终于报告，机长调整完增压说：「不舒服就是信号，别硬扛，仪表和身体都得监控。」", d:[-8,0,-6,-6], chaos:1 },
+    { t:"「可能是我耳朵的问题，不用管。」", r:"座舱高度继续往上爬，警告差点响起。机长处置完说：「怀疑仪表可以，忽略仪表不行。」", d:[-14,0,-14,-2], chaos:1 }
+  ]},
+{ phase:"爬升", glyph:"绕", title:"管制指挥绕飞雷雨",
+  text:"<p>前方航路上一团雷雨云，管制指挥偏航绕飞雷雨，航程要多出二十分钟。</p><p>油量表在你眼前，签派也在等消息。</p>",
+  choices:[
+    { t:"复诵指令执行绕飞，同步评估油量报告签派", r:"绕飞路线干净，油量评估清楚，签派回了个「收到」。机长：「绕飞不慌，账算在前面。」", d:[10,-8,8,-4] },
+    { t:"「直穿过去，雷雨云看着不大。」", r:"机长一把按住航向旋钮：「看着不大？雷达上那片红色是装饰吗？绕。」", d:[-16,6,-16,0], chaos:1 },
+    { t:"假装没听清指令，继续直飞", r:"管制重复了两遍，机长接管复诵。事后他说：「装听不见，是飞行员的大忌。」", d:[-12,-2,-14,0], chaos:1 }
+  ]},
+{ phase:"爬升", glyph:"味", title:"客舱报告有异味",
+  text:"<p>乘务长呼叫：「后舱有股焦糊味，找不到来源，旅客有点慌。」</p><p>机长：「你协调，我飞飞机。」</p>",
+  choices:[
+    { t:"按烟雾异味程序协调核查，准备备降方案", r:"核查下来是餐车加热设备的小故障，隔离后异味散了。机长：「程序走得稳，旅客就不慌。」", d:[10,-4,10,-6] },
+    { t:"广播：「大家闻闻，是不是谁的泡面糊了？」", r:"客舱笑了一阵，但异味还在。乘务组按程序核查完，机长说：「幽默可以，程序先行。」", d:[-6,-2,-6,0], chaos:1 },
+    { t:"「爬升阶段正常现象，不用管。」", r:"机长接管协调，事后严肃道：「焦糊味没有『正常现象』一说。核查，永远先核查。」", d:[-14,2,-14,0], chaos:1 }
+  ]},
+{ phase:"爬升", glyph:"速", title:"管制要求调速",
+  text:"<p>爬升中管制要求减速，与前机保持间隔。你的速度正一路往上蹿。</p><p>机长余光瞟着速度表。</p>",
+  choices:[
+    { t:"按指令调速，复诵确认间隔", r:"速度稳稳压住，间隔保持得恰到好处。机长：「调速干脆，间隔意识好。」", d:[8,-2,8,-2] },
+    { t:"「快一点没事，追上前机再说。」", r:"管制再次提醒，机长接管调速：「间隔是保命的距离，不是用来挑战的。」", d:[-12,4,-12,0], chaos:1 },
+    { t:"减速过头，慢得像在散步", r:"后面飞机开始催，管制让你加速。机长笑：「调速是门手艺，过犹不及，慢慢练。」", d:[-2,-8,-2,-2], chaos:1 }
+  ]},
+{ phase:"爬升", glyph:"带", title:"前方颠簸，客舱要送餐",
+  text:"<p>气象雷达显示前方有颠簸区，乘务组正准备开始客舱服务，热饮都推出来了。</p><p>乘务长问：「服务照常吗？」</p>",
+  choices:[
+    { t:"提前通知乘务组延迟服务，旅客系好安全带", r:"颠簸如期而至，客舱安安稳稳。乘务长道谢，机长：「提前量给得好，热饮洒了可是烫伤。」", d:[10,-2,10,-2] },
+    { t:"「照常送，颠簸应该不大。」", r:"一杯热咖啡洒在旅客腿上，乘务组忙着处理。机长：「『应该不大』，又是这四个字。」", d:[-10,-4,-10,0], chaos:1 },
+    { t:"先让乘务组把机组餐送来，你饿了", r:"机组餐刚送到，颠簸就来了，餐盒在你腿上跳舞。机长：「先人后己，顺序反了。」", d:[-4,-2,-8,4], chaos:1 }
+  ]}
+],
+cruise: [
+{ phase:"巡航", glyph:"抖", title:"咖啡保卫战",
+  text:"<p>飞机一头扎进颠簸区，机身上下起伏，文件在驾驶舱里起飞，机长的咖啡杯在杯架里跳舞。</p><p><span class=\"who\">机长：</span>「抓稳了！」</p>",
+  alt:{ flag:"coffee", text:"<p>飞机扎进颠簸区，文件乱飞。你早上买的那杯咖啡在杯架里跳舞，眼看要泼向机长的裤子。</p><p><span class=\"who\">机长：</span>「我的咖啡！你的咖啡！抓稳了！」</p>" },
+  choices:[
+    { t:"先系紧安全带，固定好所有松散物品", r:"你把文件、平板、杯子一一固定，动作快得像练过。颠簸过去，驾驶舱整整齐齐，机长：「这就对了。」", d:[8,0,6,-8] },
+    { t:"伸手去接那杯飞起来的咖啡", r:"咖啡接住了，泼了你一袖子。机长：「身手不错，就是顺序反了——人先固定，咖啡随缘。」", d:[-6,0,-4,-4], chaos:1 },
+    { t:"掏出手机拍颠簸视频发朋友圈", r:"视频拍得很有动感，配文还没打完，机长一把把手机按下去：「驾驶舱里，手机收起来。」朋友圈没发成，检讨预定一份。", d:[-12,0,-14,-2], chaos:1 }
+  ]},
+{ phase:"巡航", glyph:"医", title:"旅客突发不适",
+  text:"<p>乘务长紧急呼叫：「后舱一位旅客胸闷冒汗，脸色很差！」</p><p>机长看向你：「你来协调，我飞飞机。」</p>",
+  choices:[
+    { t:"广播寻找医务人员，同步报告机长评估备降", r:"一位医生旅客很快赶到，旅客情况稳定下来。机长：「处置有条理，这才是机组协作。」", d:[10,-8,10,-8] },
+    { t:"「先送杯热水，包治百病。」", r:"乘务长在电台那头沉默了。机长接过协调，事后说：「热水治不了胸闷，治得了你的评价表——往下治。」", d:[-12,-2,-12,-2], chaos:1 },
+    { t:"先问旅客有没有医保", r:"乘务长：「副驾，这不是挂号窗口。」你赶紧改口广播找医生，耽误了宝贵的两分钟。", d:[-8,-4,-10,0], chaos:1 }
+  ]},
+{ phase:"巡航", glyph:"油", title:"签派问你油量",
+  text:"<p>目的地机场上空有雷暴在排队，签派通过电台问：「你们剩余油量多少？能不能多等二十分钟？」</p><p>机长把话筒推给你：「你来报。」</p>",
+  choices:[
+    { t:"查 FMC 和油量表，如实报数并给建议", r:"数字准确，建议清楚。签派回了个「收到，专业」。机长没说话，但把评价表往你这边推了推——上面写着「可培养」。", d:[8,4,10,-6] },
+    { t:"报个吉利数：「八八八，肯定够！」", r:"签派沉默了。机长接过话筒重新报了一遍，挂断后说：「油量这东西，吉利不吉利不重要，准不准重要。」", d:[-14,-4,-14,0], chaos:1 },
+    { t:"装作在调频率，把话筒推回给机长", r:"机长瞪你一眼，还是接了。事后他说：「躲一次可以，躲一辈子不行。下一班你报。」", d:[-4,0,-8,4] }
+  ]},
+{ phase:"巡航", glyph:"考", title:"突然袭击的提问",
+  text:"<p>巡航无聊，机长冷不丁开口：「考你一个——座舱高度警告响了，第一步干什么？」</p><p>这题你背过。就是现在，脑子有点空白。</p>",
+  choices:[
+    { t:"「先戴氧气面罩，建立机组通讯！」", r:"机长点头：「对。先保住自己清醒，才能处置后面所有事。」你表面淡定，内心放起了烟花。", d:[8,0,12,-4] },
+    { t:"「先喊 Mayday！」", r:"机长摇头：「你缺着氧喊 Mayday，喊到一半就睡过去了。顺序错了，回去把记忆项目再过一遍。」", d:[-8,0,-8,0] },
+    { t:"「先翻 QRH，慢慢查。」", r:"「等你翻到那一页，人已经迷糊了。」机长敲了敲氧气面罩的位置，「记忆项目，就是为这一刻背的。」", d:[-8,0,-6,4] }
+  ]},
+{ phase:"巡航", glyph:"餐", title:"机组餐盲盒",
+  text:"<p>乘务员送来机组餐，两份长得一模一样。你饿得前胸贴后背，打开一份就吃——</p><p>吃到一半发现，机长正盯着你手里的餐盒。那份是他的，还加了鸡腿。</p>",
+  choices:[
+    { t:"立刻停下，道歉并把自己那份换过去", r:"机长摆摆手：「吃吧吃吧，年轻人长身体。」但你还是把鸡腿夹了回去，他眼里有了笑意。", d:[0,0,8,-2] },
+    { t:"吃完抹嘴：「机长，这份真香。」", r:"机长默默吃完了你那份没有鸡腿的。评价表上多了一行：「抢食，记仇中。」", d:[0,0,-12,8], chaos:1 },
+    { t:"把鸡腿撕一半，分给机长", r:"机长愣住，随即笑出声：「行，江湖规矩，见面分一半。」这顿饭吃得格外和谐。", d:[2,0,4,4], chaos:1 }
+  ]},
+{ phase:"巡航", glyph:"烟", title:"厕所烟雾报警",
+  text:"<p>驾驶舱里烟雾探测警告响了——后舱厕所。乘务长报告：「门锁着，里面没人应答。」</p><p>机长脸色一沉：「处置。」</p>",
+  choices:[
+    { t:"按程序核查：乘务组开门确认，你同步准备灭火程序", r:"虚惊一场，是旅客的电子烟。程序走得一丝不乱，机长：「报警就当真，这习惯救命。」", d:[10,-4,10,-8] },
+    { t:"广播：「厕所里抽烟的朋友，自觉点。」", r:"里面的人吓得把电子烟掉进了马桶。问题解决了，但机长说：「广播不是喊话筒，程序先行。」", d:[-6,0,-6,0], chaos:1 },
+    { t:"「肯定是误报，不用管。」", r:"机长一把按下你的手，亲自走完核查程序。事后他说：「天上没有『肯定是误报』，只有『确认是误报』。」", d:[-16,2,-16,2], chaos:1 }
+  ]},
+{ phase:"巡航", glyph:"困", title:"夜航困意来袭",
+  text:"<p>凌晨的巡航最磨人，你的眼皮开始打架，仪表上的数字都带重影。</p><p><span class=\"who\">机长：</span>「困了就说，硬撑最危险。」</p>",
+  choices:[
+    { t:"如实报告，按规定轮休二十分钟", r:"你眯了一会儿，醒来神清气爽。机长：「会休息的飞行员，才飞得长久。」", d:[6,0,6,14] },
+    { t:"硬撑着刷手机提神", r:"手机越刷越困，机长在你点头如捣蒜时拍醒你：「驾驶舱不是网吧。去轮休，现在。」", d:[-10,0,-8,-16], chaos:1 },
+    { t:"站起来做一套广播体操", r:"机长看得目瞪口呆，乘务长进来送水也愣住了。困意是没了，就是形象也没了。", d:[-2,0,-2,6], chaos:1 }
+  ]},
+{ phase:"巡航", glyph:"雾", title:"目的地大雾，备降抉择",
+  text:"<p>目的地机场大雾，能见度一路往下掉，前面已经有两架飞机备降了。</p><p><span class=\"who\">机长：</span>「说说你的方案。」</p>",
+  choices:[
+    { t:"算好油量和备降场天气，给出完整方案", r:"油量、备降场、旅客安置，你一条条报完。机长：「这才叫副驾驶，不是乘客。」", d:[10,-6,12,-8] },
+    { t:"「冲一下试试，说不定雾散了。」", r:"机长：「试试就逝世。飞行不赌博。」他果断下令备降，你的评价表上多了一个大叉。", d:[-16,6,-16,-4], chaos:1 },
+    { t:"先查备降场天气，再听机长决策", r:"你把备降场资料递过去，机长扫一眼就定了。配合默契，处置干净。", d:[8,-2,8,-6] }
+  ]}
+],
+approach: [
+{ phase:"下降进近", glyph:"塔", title:"进近管制语速大挑战",
+  text:"<p>进近管制语速拉满，一串指令像子弹一样打过来：下降高度、调速、航向……</p><p>你听清了七成，剩下三成在风里。</p>",
+  choices:[
+    { t:"「请重复最后一句。」干脆利落", r:"管制重复了一遍，你完整复诵。机长：「听不清就问，天上没人笑话你，地面才笑话装懂的。」", d:[8,2,8,-4] },
+    { t:"「嗯嗯，收到收到。」先蒙混过去", r:"机长立刻接管复诵，纠正了高度。落地后他说：「刚才那个高度要是真下去了，咱俩就得写报告写到天亮。」", d:[-14,-2,-14,0], chaos:1 },
+    { t:"边听边在纸上狂记，记完再复诵", r:"字迹潦草但数字全对，复诵一字不差。机长瞄了一眼你的笔记：「好习惯，字再练练。」", d:[6,0,6,-8] }
+  ]},
+{ phase:"下降进近", glyph:"厕", title:"客舱还没准备好",
+  text:"<p>飞机已经对准跑道，乘务长紧急报告：「客舱未准备好——有位旅客还在厕所里，怎么喊都不出来！」</p><p>机长看向你，高度表在往下走。</p>",
+  choices:[
+    { t:"报告机长，建议复飞等待", r:"飞机拉起复飞，旅客终于出来了，一脸无辜。机长：「该复飞就复飞，面子不值钱，安全值钱。」", d:[10,-10,10,-6] },
+    { t:"「应该来得及，继续落地。」", r:"机长果断接管复飞，落地后说：「『应该』这两个字，在天上是要命的。」", d:[-14,6,-14,-2], chaos:1 },
+    { t:"广播催促：「厕所里的朋友，飞机要落地了！」", r:"广播一响，厕所门立刻开了，全客舱都在笑。机长：「有效，但下次先报告我。」", d:[2,-2,0,-4], chaos:1 }
+  ]},
+{ phase:"下降进近", glyph:"降", title:"下降计划算错了",
+  text:"<p>你低头一看，飞机高度比下降剖面高出一大截，离机场却越来越近了。</p><p>机长：「高距比不对。说方案。」</p>",
+  choices:[
+    { t:"申请盘旋下降或延长航线，重新算好下降剖面", r:"管制批准盘旋下降，高度稳稳降下来，进近剖面恢复正常。机长：「发现早，处置就从容。」", d:[8,-6,8,-4] },
+    { t:"推杆俯冲，把高度硬压下去", r:"飞机像过山车一样往下扎，客舱一片惊呼。机长接管拉平：「下降靠计划，不靠俯冲。」", d:[-14,2,-14,-4], chaos:1 },
+    { t:"「进近时再降，来得及。」", r:"高度一路带进五边，不稳定进近，机长下令复飞：「来得及这三个字，今天交了学费。」", d:[-12,-10,-12,-2], chaos:1 }
+  ]},
+{ phase:"下降进近", glyph:"切", title:"风切变警告",
+  text:"<p>进近到几百英尺，驾驶舱里突然响起风切变警告，速度表开始乱跳。</p><p>跑道就在眼前，机长的手已经放在油门上。</p>",
+  choices:[
+    { t:"立即执行风切变改出程序，复飞", r:"飞机稳稳爬升脱离，重新进近后顺利落地。机长：「风切变面前，复飞不需要犹豫。」", d:[12,-10,12,-6] },
+    { t:"「跑道就在眼前，压下去能落。」", r:"机长一把推油门复飞：「风切变能把飞机拍在跑道上。眼前再近，也得复飞。」", d:[-18,4,-18,-4], chaos:1 },
+    { t:"先问塔台：「警告是不是误报？」", r:"机长已经复飞了：「处置先行，疑问落地再问。天上没有商量，只有程序。」", d:[-12,-6,-12,-2], chaos:1 }
+  ]},
+{ phase:"下降进近", glyph:"换", title:"临时更换落地跑道",
+  text:"<p>下降中管制通知：原跑道关闭，改用另一条跑道落地。进近程序、导航频率全要重设。</p><p>机长：「你来改，我监控。」</p>",
+  choices:[
+    { t:"重新简令，在 FMC 里改好程序逐项核对", r:"新程序设好，交叉核对无误，进近一气呵成。机长：「改程序不慌乱，这就是基本功。」", d:[10,-4,10,-6] },
+    { t:"凭记忆飞新跑道，程序不用改", r:"机长按住你的手：「记忆会骗人，程序不会。改，核对，一项不能少。」", d:[-14,2,-14,0], chaos:1 },
+    { t:"跟管制讨价还价：「原跑道真不能用吗？」", r:"管制：「关闭。」机长叹气：「管制不是菜市场。改程序吧。」耽误的时间全算在准点上。", d:[-4,-10,-8,0], chaos:1 }
+  ]},
+{ phase:"下降进近", glyph:"稳", title:"进近不稳定",
+  text:"<p>五边进近，速度偏大、下降率偏高，飞机在下滑道上方飘着。稳定进近标准已经不满足了。</p><p>机长盯着仪表：「说。」</p>",
+  choices:[
+    { t:"「不稳定进近，复飞。」果断报告", r:"飞机拉起复飞，第二次进近稳稳落地。机长：「敢喊复飞的副驾驶，我放心。」评价表上写得满满当当。", d:[12,-10,12,-6] },
+    { t:"「修一修能稳住，继续落。」", r:"机长接管复飞：「不稳定就是不稳定，修出来的落地，报告里写不完。」", d:[-16,4,-16,-4], chaos:1 },
+    { t:"闭眼默念：稳住，稳住……", r:"飞机还在飘，机长复飞后说：「默念没用，标准有用。不满足稳定标准，就复飞。」", d:[-12,-6,-12,-2], chaos:1 }
+  ]}
+],
+touchdown: [
+{ phase:"落地滑入", glyph:"弹", title:"落地弹跳了一下",
+  text:"<p>主轮接地后飞机轻轻弹起，又落了下去。客舱里「哎哟」一声，机长看了你一眼。</p><p>重着陆标准在你脑子里闪过。</p>",
+  choices:[
+    { t:"如实记录，报告机长并通知机务检查", r:"机务检查确认无损伤，记录完整。机长：「落地不完美不可怕，瞒报才可怕。」", d:[10,-4,8,-2] },
+    { t:"「跑道太硬，跟我没关系。」", r:"机长：「数据记录仪都记着呢。落地参数怎么样，查了就知道。先报告。」", d:[-8,0,-10,0], chaos:1 },
+    { t:"假装刚才什么都没发生", r:"机长把记录本推给你：「弹跳、载荷，写清楚。飞行员的诚实，从记录开始。」", d:[-10,2,-12,0], chaos:1 }
+  ]},
+{ phase:"落地滑入", glyph:"道", title:"滑行道出口认错了",
+  text:"<p>落地滑跑中，管制指挥从某个出口脱离跑道。你看着一排出口标识，有点分不清是哪个。</p><p>速度还在往下掉，出口越来越近。</p>",
+  choices:[
+    { t:"减速确认标识，不确定就向管制核实", r:"管制重复了一遍，你准确脱离跑道。机长：「地面认路和天上飞一样，不确定就问。」", d:[8,-2,8,-2] },
+    { t:"随便选一个出口先出去再说", r:"你脱离到了错误的滑行道，管制重新指挥绕了一大圈。机长：「随便这两个字，今天出现太多次了。」", d:[-8,-10,-10,0], chaos:1 },
+    { t:"错过了想倒回去", r:"机长一脚刹车：「飞机没有倒挡。报告管制，听指挥绕行。」后面飞机排起了队。", d:[-10,-12,-12,-2], chaos:1 }
+  ]},
+{ phase:"落地滑入", glyph:"源", title:"地面电源还没接上",
+  text:"<p>飞机停进机位，地面电源车却迟迟没接上，APU 还在轰鸣。旅客已经站起来拿行李了。</p><p>乘务长问：「能开门吗？」</p>",
+  choices:[
+    { t:"保持 APU 供电，联系地面确认后再关车开门", r:"电源接上后平稳转换，旅客顺利下机。机长：「关车顺序不能乱，客舱供电更不能断。」", d:[8,-4,8,-2] },
+    { t:"先关车开门，电源慢慢等", r:"客舱灯光一闪，空调停了，旅客一阵骚动。机长重新启动 APU：「顺序，顺序！」", d:[-8,-2,-10,-2], chaos:1 },
+    { t:"下飞机去催电源车", r:"机长在窗口喊你回来：「驾驶舱离不开人。内话联系地面机务，比你跑得快。」", d:[-4,-4,-6,-6], chaos:1 }
+  ]},
+{ phase:"落地滑入", glyph:"站", title:"滑行中旅客站起来了",
+  text:"<p>飞机还在滑行，客舱里好几位旅客已经解开安全带站起来开行李架，乘务组劝都劝不住。</p><p>机长：「你广播。」</p>",
+  choices:[
+    { t:"广播提醒滑行中系好安全带，配合乘务组安抚", r:"旅客陆续坐下，飞机稳稳停进机位。机长：「广播时机和语气都对，客舱秩序也是安全。」", d:[8,0,8,-2] },
+    { t:"一脚急刹车，吓他们坐下", r:"旅客东倒西歪，行李掉了一地。机长：「刹车是用来停飞机的，不是用来吓旅客的。」", d:[-14,-2,-14,-4], chaos:1 },
+    { t:"不管了，马上就停了", r:"一位旅客被行李砸到肩膀，乘务组忙着处理。机长：「马上就停，也得管。滑行就是飞行。」", d:[-10,-4,-10,0], chaos:1 }
+  ]},
+{ phase:"落地滑入", glyph:"位", title:"停机位引导信号",
+  text:"<p>滑入机位，地面引导员举着指挥棒打信号，你有点看不准他的手势，飞机离停靠线越来越近。</p><p>机长：「看引导，报距离。」</p>",
+  choices:[
+    { t:"紧盯引导信号，逐段报出剩余距离，稳稳停住", r:"飞机精准停在停靠线上，廊桥顺利对接。机长：「停机也是技术活，今天停得漂亮。」", d:[8,2,8,-2] },
+    { t:"凭感觉停，差不多就行", r:"飞机停偏了，廊桥对不上，地面指挥你重新滑行调整。机长：「差不多，又是差不多。」", d:[-6,-10,-8,-2], chaos:1 },
+    { t:"探头出窗看前轮位置", r:"机长把你拽回来：「看引导员，不看轮子。信号就是你的眼睛。」", d:[-8,-2,-8,-2], chaos:1 }
+  ]},
+{ phase:"落地滑入", glyph:"关", title:"关车检查单时刻",
+  text:"<p>飞机停进机位停稳，旅客等着下机，你肚子饿得咕咕叫，脑子里已经在想晚饭了。</p><p>机长把关车检查单推给你：「做完再想饭。」</p>",
+  choices:[
+    { t:"逐项做完关车检查单，确认无误再起身", r:"检查单做完，驾驶舱收拾得整整齐齐。机长：「有始有终，这班飞得完整。」", d:[8,2,8,-2] },
+    { t:"凭记忆关几个开关，差不多了", r:"机长指着没关的开关：「差不多了？检查单存在的意义，就是治『差不多』。」", d:[-10,0,-10,0], chaos:1 },
+    { t:"直接起身：「机长，我先去吃饭了。」", r:"机长头也不抬：「检查单做完，讲评完，饭我请。坐下。」你默默坐了回去。", d:[-6,0,-8,2], chaos:1 }
+  ]}
+],
+landing: [
+{ phase:"讲评收尾", glyph:"落", title:"机长的最后一问",
+  text:"<p>飞机稳稳停进机位，关车，旅客陆续下机，有人回头冲驾驶舱竖大拇指。</p><p><span class=\"who\">机长：</span>「这一班飞完，说说，学到啥了？」</p>",
+  choices:[
+    { t:"「SOP 是底线，胡闹得有边界。」", r:"机长笑了，把评价表递给你：「这句话，比什么都值钱。明天还跟我飞。」", d:[4,2,12,0] },
+    { t:"「旅客的掌声比闹钟好听。」", r:"机长愣了一下，笑出声：「记住这感觉。以后飞累了，就想想今天。」", d:[0,2,6,2], chaos:1 },
+    { t:"「学到了：咖啡要买两杯，一杯不够泼。」", r:"机长拍拍你的肩：「悟性不错。明天你请。」评价表上最后一行，写得满满当当。", d:[0,2,8,2], chaos:1 }
+  ]},
+{ phase:"讲评收尾", glyph:"画", title:"小朋友的画",
+  text:"<p>下机时，一个小朋友把一张画塞给你：歪歪扭扭的飞机，旁边写着「谢谢飞行员叔叔/阿姨」。</p><p>机长在旁边看着，难得没说话。</p>",
+  choices:[
+    { t:"蹲下来认真道谢，把画收进飞行包", r:"小朋友蹦蹦跳跳走了。机长说：「这张画，比评价表好看。收好，这是你这行的意义。」", d:[2,2,8,4] },
+    { t:"广播全客舱：「谢谢大家，刚才落地是我飞的！」", r:"客舱响起掌声和笑声。机长小声说：「功劳分我一半不？」评价表上多了一行：「爱出风头。」", d:[0,0,-6,2], chaos:1 },
+    { t:"躲到驾驶舱，怕被旅客问延误", r:"你躲过了旅客，没躲过机长：「延误不是你的错，躲才是。走，送客去。」", d:[0,0,-4,-2] }
+  ]},
+{ phase:"讲评收尾", glyph:"评", title:"机长让你先自评",
+  text:"<p>讲评开始，机长不先说话，把笔递给你：「这一班，你先说说自己飞得怎么样。」</p><p>评价表就摊在桌上。</p>",
+  choices:[
+    { t:"诚实复盘：优点说清，失误也认全", r:"你一条条说完，机长点头：「能看见自己的问题，比飞得完美更重要。」评价表上写得比你想的好。", d:[4,0,12,-2] },
+    { t:"只夸自己：「我觉得飞得挺完美。」", r:"机长翻开记录：「完美？那咱们逐条对对。」讲评时间延长了一倍，你的晚饭也凉了。", d:[0,-2,-10,-4], chaos:1 },
+    { t:"全怪天气：「今天风太大了。」", r:"机长：「风是大了点，但喊话、处置、记录，哪样是风干的？」你无言以对，老实复盘。", d:[-2,0,-8,0], chaos:1 }
+  ]},
+{ phase:"讲评收尾", glyph:"签", title:"评价表签字",
+  text:"<p>机长写完评价表，推到你面前签字。上面有表扬，也有几条改进意见，字写得密密麻麻。</p><p>他看着你：「看完再签。」</p>",
+  choices:[
+    { t:"认真看完每一条，签字并确认改进项", r:"你把改进意见记在手机备忘录里。机长：「态度对了，技术慢慢涨。明天还跟我。」", d:[4,0,10,-2] },
+    { t:"不看内容，直接签字走人", r:"机长把表抽回去：「签的是字，认的是账。看完，逐条说说怎么改。」你坐了回去。", d:[-2,-2,-10,0], chaos:1 },
+    { t:"讨价还价：「这条能不能划掉？」", r:"机长乐了：「评价表不是菜市场。想划掉，下一班用表现划。」", d:[0,0,-6,2], chaos:1 }
+  ]},
+{ phase:"讲评收尾", glyph:"夜", title:"过夜航班的诱惑",
+  text:"<p>今晚在外站过夜，明天一早还有一班。同机组约你出去吃宵夜、逛夜市，热闹得很。</p><p>你的眼皮已经在打架了。</p>",
+  choices:[
+    { t:"吃点东西就回酒店休息，保证明天状态", r:"你睡了个好觉，第二天精神抖擞。机长在早餐时点头：「会休息，才飞得长久。」", d:[4,2,6,12] },
+    { t:"通宵逛夜市，明天靠咖啡顶", r:"第二天你顶着黑眼圈签到，机长看着你：「昨晚的夜市，值吗？」评价表先欠一笔。", d:[-6,-2,-8,-16], chaos:1, flag:"game" },
+    { t:"回酒店连夜背手册，卷死所有人", r:"手册背了不少，觉没睡够。机长：「努力是好事，作息也是战斗力。平衡。」", d:[6,0,4,-10] }
+  ]},
+{ phase:"讲评收尾", glyph:"诉", title:"旅客投诉转来了",
+  text:"<p>刚下飞机，公司转来一条旅客投诉，说广播听不清、延误没解释。机长把投诉单递给你。</p><p>「说说，怎么回事。」</p>",
+  choices:[
+    { t:"如实说明当时的处置，配合公司核查", r:"核查下来你的处置没问题，广播设备有点小故障。机长：「如实说明，就是最好的自证。」", d:[4,0,8,-2] },
+    { t:"甩锅乘务组：「广播是他们的事。」", r:"机长摇头：「机组是一个整体。广播你也播过，责任一起担，问题一起改。」", d:[-2,0,-10,0], chaos:1 },
+    { t:"私下联系旅客道歉求删投诉", r:"机长按住你的手机：「走正规渠道。私下联系，性质就变了。」你老老实实写了情况说明。", d:[-4,-2,-8,-2], chaos:1 }
+  ]}
+]
+};
+
+/* 突发事件池：每局随机抽 2 个插入中途 */
+var EVENTS = [
+{ phase:"突发事件", glyph:"顺", title:"顺风！要提前到了", event:true,
+  text:"<p>高空顺风强劲，飞机比计划快了二十分钟。地面保障还没就位，机位可能还没空出来。</p>",
+  choices:[
+    { t:"提前联系地面保障协调机位", r:"保障提前到位，飞机落地直接进位，准点率拉满。机长：「提前量，就是专业。」", d:[2,10,4,-2] },
+    { t:"收油门慢慢飞，省点油", r:"不慌不忙，油省了，时间也刚好。机长：「会过日子。」", d:[4,2,2,2] },
+    { t:"广播炫耀：「我们要提前二十分钟到！」", r:"旅客欢呼，结果落地后在滑行道等了十五分钟机位。机长：「话别说太满。」", d:[-2,4,-2,0], chaos:1 }
+  ]},
+{ phase:"突发事件", glyph:"旗", title:"旅客送来表扬信", event:true,
+  text:"<p>乘务长递来旅客手写的表扬信：刚才颠簸时提前广播、逐排确认安全带，乘务组还全程照顾一位身体不适的老人，旅客写道「坐你们的航班踏实」。</p>",
+  choices:[
+    { t:"谦虚致谢，把信收好", r:"你把信夹进飞行包。机长：「旅客的认可，是这行最硬的通货。」", d:[0,0,8,4] },
+    { t:"举着表扬信在驾驶舱自拍", r:"照片拍得不错，就是机长入镜的表情像在看傻子。乘务长提醒你：驾驶舱照片别外传。", d:[-2,-2,0,2], chaos:1 },
+    { t:"转交乘务组：「信里主要表扬你们，功劳是大家的。」", r:"乘务长笑开了花，机长点头：「旅客看得最清楚——谁在照顾他们。懂分享的人，机组都喜欢。」", d:[2,0,10,0] }
+  ]},
+{ phase:"突发事件", glyph:"洒", title:"咖啡洒裤子上了", event:true,
+  text:"<p>一个小颠簸，咖啡精准地洒在你裤子上，位置十分尴尬。等会儿还要送客下机。</p>",
+  choices:[
+    { t:"去换备用制服裤", r:"你换好裤子，精神抖擞地送客。机长：「备用制服，就是为这一刻准备的。」", d:[0,-4,2,-2] },
+    { t:"湿着飞完，假装是裤子花纹", r:"送客时每位旅客都多看你一眼。机长憋笑憋了一路：「这花纹，挺别致。」", d:[0,2,-2,-6] },
+    { t:"借机长外套挡一下", r:"机长：「我的外套不是围裙。」最后还是借了，但评价表上多了一行：「脸皮厚。」", d:[0,0,-8,0], chaos:1 }
+  ]},
+{ phase:"突发事件", glyph:"猫", title:"行李架里有动静", event:true,
+  text:"<p>乘务长报告：行李架里传来抓挠声，打开一看——一只猫正瞪着大家。不知道是哪位旅客偷偷带上来的。</p>",
+  alt:{ flag:"chicken", text:"<p>乘务长报告：行李架里有动静。打开一看——不是猫，是绕机时那只鸡。它居然一路跟到了天上，正蹲在行李上看你。</p><p>机长慢慢转过头：「解释一下？」</p>" },
+  choices:[
+    { t:"按程序处置，通知地面，隔离安置", r:"小家伙被妥善安置，落地后交给地面处理。机长：「活物上机是大忌，你处置得对。」", d:[6,-4,6,-4] },
+    { t:"先合影，再处置", r:"照片在机组群里火了，但机长说：「处置顺序反了。先安全，后朋友圈。」", d:[-4,-4,0,2], chaos:1 },
+    { t:"假装没看见，关上行李架", r:"抓挠声越来越大，半个客舱都听见了。乘务长亲自处置，机长在评价表上重重画了个叉。", d:[-8,0,-8,0], chaos:1 }
+  ]},
+{ phase:"突发事件", glyph:"队", title:"流量控制，空中等待", event:true,
+  text:"<p>管制通知前方流量大，需要在等待航线盘旋等待二十分钟。客舱里开始有旅客按呼唤铃问为什么在绕圈了。</p>",
+  choices:[
+    { t:"广播通报情况，安抚旅客耐心等待", r:"你把等待原因和预计落地时间说清楚，客舱安静下来。机长：「信息透明，旅客就不慌。」", d:[4,-8,6,-4] },
+    { t:"在电台里催管制：「我们先走行不行？」", r:"管制：「按顺序等待。」机长把你按回座位：「天上没有插队这回事。」", d:[-4,-2,-8,-2], chaos:1 },
+    { t:"核对剩余油量和备降方案，按等待程序省油盘旋", r:"油量够等，备降方案也备好了。机长点头：「等待不可怕，没算过油的等待才可怕。」", d:[6,-4,4,-2] }
+  ]},
+{ phase:"突发事件", glyph:"投", title:"乘务长的投喂", event:true,
+  text:"<p>乘务长悄悄塞给你一包小零食，眨眨眼：「刚飞的都饿，吃吧。」机长在旁边装作没看见。</p>",
+  choices:[
+    { t:"分一半给机长", r:"机长接过零食：「懂事。」驾驶舱气氛瞬间融洽，这包零食买到了双倍好感。", d:[0,0,8,6] },
+    { t:"独吞，背对机长吃", r:"咔嚓咔嚓的声音在安静的驾驶舱里格外响亮。机长：「好吃吗？」你差点噎住。", d:[0,0,-6,10], chaos:1 },
+    { t:"留着落地后吃", r:"你把零食收好，机长瞄了一眼：「自制力不错。落地我请你吃好的。」", d:[0,0,2,2] }
+  ]}
+];
+
+
+/* 彩蛋情境池：约 30% 的局替换一个突发事件，特殊标记，结局文案提及 */
+var EASTERS = [
+{ phase:"彩蛋情境", glyph:"蛋", title:"今天是机长生日", event:true, easter:true,
+  endNote:"另外，今天是机长生日——这一班，他大概会记很久。",
+  text:"<p>乘务长悄悄探头进来：「今天机长生日，客舱准备了小惊喜，你们配合一下？」</p><p>机长正埋头看航图，浑然不觉。</p>",
+  choices:[
+    { t:"配合乘务组，落地后一起送上祝福", r:"落地滑行时，客舱响起生日歌，机长愣了三秒，耳朵都红了：「你们……行，这班我记住了。」", d:[2,0,14,2] },
+    { t:"现在就广播全客舱：「机长生日快乐！」", r:"客舱瞬间沸腾，机长扶额：「飞行中呢……」但他嘴角压都压不住，评价表上多了一行：「会来事。」", d:[-2,-2,8,2], chaos:1 },
+    { t:"把自己的机组餐鸡腿让给机长", r:"机长看着多出来的鸡腿，沉默两秒：「你小子……」他把鸡腿撕了一半还给你。江湖规矩，见面分一半。", d:[0,0,10,0] }
+  ]},
+{ phase:"彩蛋情境", glyph:"爱", title:"旅客在客舱求婚", event:true, easter:true,
+  endNote:"还有，客舱里那场求婚——据说她答应了，这趟航班成了两个人的纪念日。",
+  text:"<p>乘务长激动地报告：「后舱一位旅客要向女朋友求婚，想借广播说几句话！」</p><p>机长看向你：「你来安排。」</p>",
+  choices:[
+    { t:"安排广播时机，全程配合乘务组", r:"广播里话音刚落，客舱掌声雷动，她哭着点头。机长说：「这一班，飞得值。」", d:[2,-2,10,4] },
+    { t:"亲自广播助兴：「答应他！答应他！」", r:"全客舱跟着起哄，气氛拉满。机长小声说：「你这嗓子，不去婚庆可惜了。」评价表上多了一行：「气氛组组长。」", d:[-2,-2,4,2], chaos:1 },
+    { t:"婉拒：「飞行中广播不能乱用。」", r:"求婚改在落地后进行，也成功了。但乘务长看你的眼神，像在看一块木头。机长：「规矩是对的，就是……算了。」", d:[4,2,-4,0] }
+  ]},
+{ phase:"彩蛋情境", glyph:"鸡", title:"鸡，又来了", event:true, easter:true,
+  endNote:"以及那只鸡——它到底是怎么上来的，至今是个未解之谜。",
+  text:"<p>乘务长报告时声音都在抖：「行李架里……有只鸡。活的。正看着我。」</p><p>驾驶舱里安静了两秒。机长慢慢转过头看你。</p>",
+  choices:[
+    { t:"按活物上机程序处置，通知地面接应", r:"鸡被妥善安置在后舱，落地后移交地面。它下机时回头看了你一眼，像在说：后会有期。机长：「处置得对。」", d:[8,-4,8,-4] },
+    { t:"广播：「谁的鸡？请认领。」", r:"客舱笑成一片，居然真有人举手：「我的！它叫大壮！」机长扶额：「大壮的机票谁买的？」", d:[-4,-4,2,2], chaos:1 },
+    { t:"给鸡安排个座位，系上安全带", r:"鸡端端正正坐在座位上，成了全客舱的吉祥物，合影排队。机长：「你这处置……我竟无言以对。」", d:[-6,-2,0,2], chaos:1 }
+  ]},
+{ phase:"彩蛋情境", glyph:"虹", title:"云端彩虹", event:true, easter:true,
+  endNote:"还有巡航时那道云端彩虹——有些风景，只有坐在驾驶舱里才看得到。",
+  text:"<p>飞机冲出云层，阳光洒进来，窗外一道完整的彩虹横跨云海，机翼正穿过它的弧顶。</p><p>机长难得放下保温杯：「看，这就是这份工作的工资之外的部分。」</p>",
+  choices:[
+    { t:"广播提醒旅客看窗外，分享这一刻", r:"客舱里一片惊叹，乘务长说好多旅客在拍照。机长：「好东西要分享，这心态对。」", d:[2,0,10,6] },
+    { t:"掏出手机连拍三十张", r:"照片绝美，但机长敲了敲你的手：「驾驶舱纪律。拍两张得了，剩下的用眼睛记。」", d:[-6,0,-6,4], chaos:1 },
+    { t:"安静看完，继续监控仪表", r:"你看了一眼彩虹，目光回到仪表。机长点头：「风景再好，手不能松。这就对了。」", d:[8,0,8,2] }
+  ]}
+];
+
+/* 机长台词三套：严厉型毒舌 / 佛系型养生 / 话痨型碎碎念。
+   关键轮次（签到、绕机钉子、V1、侧风、巡航提问、备降抉择、塔台复诵、落地讲评）
+   的结果文案按性格切换，key 为选项原文；其余轮次用通用文案。 */
+var CAP_RESULT = {
+"「背了一晚上 SOP 和记忆项目。」":{
+  strict:"机长在评价表上写了个「稳」，又补一句：「背过不算，飞出来才算。眼皮打架这事，自己克服。」",
+  zen:"机长给你倒了杯热水：「背书好，就是别熬夜。身体是本钱，SOP 也得有命背。」评价表上写了个「稳」。",
+  chatty:"「哎哟背了一晚上？我当年背记忆项目，背到做梦都在喊 V1，我老婆说我半夜喊得比闹钟还准……行，这态度，评价表我多写两行。」"},
+"「刷《胡闹航班》刷到两点，研究机组协作。」":{
+  strict:"机长沉默三秒：「刷游戏刷到两点？你是来飞飞机的，还是来给游戏当群演的？」评价表上多了一个问号，还描了两遍。",
+  zen:"机长叹气：「年轻人，熬夜伤肝。游戏可以玩，觉必须睡——你这黑眼圈，比跑道边灯还亮。」",
+  chatty:"「《胡闹航班》我侄子也玩，他说里面能爬机翼修发动机，我说你可千万别学……你昨晚两点睡的？哎哟我跟你说，睡眠这事……」他一路念到了停机坪。"},
+"双手递上两杯咖啡：「机长，您的美式，我的续命。」":{
+  strict:"机长接过咖啡，难得没挑刺：「美式，不加糖。行，至少口味像个飞行员。」评价表上「懂事」两个字写得格外大。",
+  zen:"「美式好，提神不伤胃。」机长慢慢喝了一口，「年轻人懂养生，比懂拍马屁强。」气氛一下就松弛了。",
+  chatty:"「哎哟还带咖啡？我飞了这么多年，带咖啡的副驾见多了，带两杯的你是头一个，一杯我的，一杯续命的，讲究，太讲究了……」"},
+"「按手册查标准，该换就换。」":{
+  strict:"查完标准，轮胎在可放行范围外，老老实实换了。机长：「对，标准就是标准，谁来都一样。」评价表上写了三个字：「有底线。」",
+  zen:"机长点点头，慢慢悠悠：「不急，安全的事急不得。换个轮胎耽误几分钟，换个安心，值。」",
+  chatty:"「对对对查手册，我跟你说这钉子看着小，去年有个航班……算了不吓你了，总之你这处理我挑不出毛病，评价表我给你写满。」"},
+"拔掉钉子，当没看见":{
+  strict:"机长一把按住你的手，脸都黑了：「你拔的是钉子吗？你拔的是咱俩的职业生涯！」轮胎换了，你被记了一笔大的。",
+  zen:"机长难得提高了嗓门：「停。命只有一条，轮胎可以换。」他深呼吸两次才把火压下去——养生的人也被你气破功了。",
+  chatty:"「哎哎哎别拔别拔！这钉子一拔气一漏，咱今天就得在停机坪上开茶话会了，你知道上次有人这么干，后来写了多少页报告吗……」"},
+"踢两脚轮胎，听声辨位":{
+  strict:"机长：「踢两脚？你当这是买西瓜呢？」机务笑出了声，机长没笑。最后还是老老实实查了手册。",
+  zen:"机长看着你踢轮胎，慢条斯理：「轮胎不说话，它只漏气。查手册吧，听它的。」",
+  chatty:"「你这脚法……我小时候买西瓜就这么敲，敲完还得听个响。你听出啥了？没听出吧？来来来查手册，这标准我背得比歌词还熟……」"},
+"标准喊话：「V1！」干脆利落":{
+  strict:"喊话干脆，机长抬轮离地，难得夸了一句：「这嗓子，像个飞行员。」就这一句，够你回味一整班。",
+  zen:"飞机稳稳离地。机长：「不慌不忙，喊得正好。飞飞机就得这样，心先稳，飞机才稳。」",
+  chatty:"「V1 喊得漂亮！我带过一个副驾，V1 喊成了『喂——』，管制都愣了……你这个，标准，教科书级别，评价表上我得好好写写。」"},
+"脱口而出：「芜湖，起飞！」":{
+  strict:"飞机是起飞了，机长的脸也黑了：「芜湖是地名，不是喊话。今晚把标准喊话抄十遍，明天交给我。」",
+  zen:"机长叹了口气：「年轻人有活力是好事，就是这活力，别用在跑道上。心静下来，喊话才稳。」",
+  chatty:"「芜湖？！我飞了二十年，听过喊错的，没听过喊地名的，你这是要带我去安徽旅游啊？飞机起飞了，我的心脏也起飞了……」"},
+"紧张到喊成「V……V……到了！」":{
+  strict:"机长自己补了喊话，爬升后说：「紧张可以，卡壳不行。下次提前在心里过三遍。」",
+  zen:"「第一次都这样。」机长语气放缓，「深呼吸，速度表不会跑。慢慢来，稳比快重要。」",
+  chatty:"「没事没事，我第一次喊 V1 也结巴，喊得跟说相声似的，我师父让我对着镜子练，你猜怎么着，练了一周，我对着镜子喊得可溜了……」"},
+"按标准修正侧风，稳稳抬轮":{
+  strict:"修正量恰到好处，飞机干净利落地离地。机长：「手上有活。」评价表上又添一行，字写得比平时大。",
+  zen:"飞机稳稳离地。机长：「风大心不慌，这就对了。顺势而为，不跟风较劲。」",
+  chatty:"「哎哟这修正量，绝了！侧风天我带过多少副驾，能一次修正到位的没几个，你这手感天生的还是练的？回头教教我侄子……」"},
+"闭眼拉杆，心中默念菩萨保佑":{
+  strict:"机长一把接管操纵，飞机晃了两下才稳住：「闭眼？你当这是许愿池呢？睁眼，看仪表！」",
+  zen:"机长接管操纵，声音却很平：「菩萨保佑不了这一段。睁眼，深呼吸，风没那么可怕。」",
+  chatty:"「闭眼了？！我心脏不好你别吓我，刚才那两下晃的，我保温杯里的枸杞都跳出来了，咱飞飞机讲究眼观六路，你这闭眼是几个意思……」"},
+"坦白：「机长，这风我没把握，您来。」":{
+  strict:"机长接过操纵，语气反而缓了：「知道边界在哪，比硬撑强。看好，我只演示一遍。」",
+  zen:"「坦白好。」机长接过操纵，「人贵有自知之明。看我修正，慢慢学，不急这一班。」",
+  chatty:"「行行行我来，能说出来就比硬撑的强，去年有个副驾硬撑侧风，落地弹了三下，旅客以为在坐过山车……看好啊，修正量是这么给的……」"},
+"「先戴氧气面罩，建立机组通讯！」":{
+  strict:"机长点头：「对，顺序记牢了。这一题答对，评价表上我给你加一行。」你表面淡定，内心放起了烟花。",
+  zen:"「对，先戴面罩，先保清醒。」机长慢慢说，「人先稳住，事才有着落。养生和飞行，一个道理。」",
+  chatty:"「对对对先戴面罩！这题我考过十个副驾，答对的不到一半，有个还说先发朋友圈……你基础扎实，我放心了。」"},
+"「先喊 Mayday！」":{
+  strict:"机长摇头：「缺着氧喊 Mayday，喊到一半你就睡过去了。回去把记忆项目再过一遍，明天我抽查。」",
+  zen:"「顺序错了。」机长不紧不慢，「先戴面罩，深呼吸。命保住了，Mayday 慢慢喊。」",
+  chatty:"「Mayday？你氧气都不戴就喊，喊着喊着就没声了，管制还以为你掉线了呢……记住啊，先面罩，再通讯，这顺序我当年背了整整一星期。」"},
+"「先翻 QRH，慢慢查。」":{
+  strict:"「等你翻到那一页，人已经迷糊了。」机长敲了敲氧气面罩的位置，「记忆项目，就是为这一刻背的。」",
+  zen:"机长摇头：「书是好东西，但缺氧的时候书救不了你。先戴面罩，心定了再翻书。」",
+  chatty:"「翻 QRH？那本子厚得能当枕头，你翻目录的工夫氧气就耗完了……记忆项目为啥叫记忆项目？就是不让你翻书的，记住了没？」"},
+"算好油量和备降场天气，给出完整方案":{
+  strict:"油量、备降场、旅客安置，你一条条报完。机长：「这才叫副驾驶，不是乘客。」评价表上「可培养」三个字描了两遍。",
+  zen:"机长听完，慢慢点头：「有条理，不慌。备降不是认输，是给安全留余地。这心态，好。」",
+  chatty:"「哎哟这方案，油量、备降场、旅客安置全齐了！我带过的副驾里能一次报全的没几个，你这脑子适合干飞行，也适合干婚庆策划……」"},
+"「冲一下试试，说不定雾散了。」":{
+  strict:"机长脸一沉：「冲一下？试试就逝世。飞行不赌博，备降。」评价表上多了一个大叉。",
+  zen:"机长摇头，语气却平：「雾不散，人得散——散到备降场去。跟天较劲的人，都没好下场。备降。」",
+  chatty:"「冲一下？你当这是打游戏呢，雾里有啥你知道吗？我年轻时也想冲，被我师父骂了三天……备降备降，命比准点值钱。」"},
+"先查备降场天气，再听机长决策":{
+  strict:"你把备降场资料递过去，机长扫一眼就定了：「配合不错。就是下次方案一起给，别让我猜。」",
+  zen:"机长接过资料：「先看天气，再做决定。不急不躁，这节奏对。」备降处置得干干净净。",
+  chatty:"「对对对先查备降场，备降这事查天气是第一步，去年我备降过一次，那边天气好得能晒被子……你这资料递得及时，配合默契。」"},
+"「请重复最后一句。」干脆利落":{
+  strict:"管制重复了一遍，你完整复诵。机长：「听不清就问。装懂的，我见一个扣一个。」",
+  zen:"机长点头：「不懂就问，心里没负担。飞飞机最怕的，就是揣着明白装糊涂。」",
+  chatty:"「对对对请重复！这管制语速我听了二十年都得竖耳朵，你让他重复一点不丢人，丢人的是听错了还点头的……」"},
+"「嗯嗯，收到收到。」先蒙混过去":{
+  strict:"机长立刻接管复诵，纠正了高度。落地后他说：「刚才那个高度真下去了，咱俩报告写到天亮。装懂，记大过。」",
+  zen:"机长接管复诵，语气难得严厉：「听不清就问，别蒙。蒙对了是运气，蒙错了是事故。」",
+  chatty:"「嗯嗯收到？你收到啥了？你刚才点头那个劲儿，跟我家鹦鹉似的啥都答应……高度都错了知道吗？幸亏我听着呢。」"},
+"边听边在纸上狂记，记完再复诵":{
+  strict:"字迹潦草但数字全对，复诵一字不差。机长瞄一眼：「方法对，字太丑。评价表上我写『可用』，字你自己练。」",
+  zen:"机长看着你的笔记：「边听边记，心就定了。好习惯。就是这字，练练，能养生。」",
+  chatty:"「哎哟这笔记记的，跟医生开的处方似的，我愣是没看懂几个字，但你复诵一字不差，神了！我当年也这么记，我师父说我这字能辟邪……」"},
+"「SOP 是底线，胡闹得有边界。」":{
+  strict:"机长难得笑了，把评价表递给你：「这句话，比什么都值钱。明天还跟我飞，迟到一分钟都不行。」",
+  zen:"机长点头，端起保温杯：「有底线，心就安。记住这句，飞到退休都管用。来，喝口热水。」",
+  chatty:"「哎哟这总结，到位！我带了这么多副驾，能说出这句的没几个，你这悟性……明天还跟我飞啊，我给你讲讲我当年第一次飞的故事，可长了……」"},
+"「旅客的掌声比闹钟好听。」":{
+  strict:"机长哼了一声：「掌声好听，喊话更得好听。别光记掌声，记住今天错在哪。」",
+  zen:"机长笑了：「记住这感觉。飞累了、倦了，就想想旅客的掌声。心有光，路就长。」",
+  chatty:"「掌声是好听吧？我第一次听旅客鼓掌，眼泪差点下来，后来听多了就习惯了，但每次听心里还是热乎的，你懂这种感觉吧……」"},
+"「学到了：咖啡要买两杯，一杯不够泼。」":{
+  strict:"机长拍拍你的肩：「悟性不错。明天你请，两杯。」评价表上最后一行，写得满满当当。",
+  zen:"机长笑出声：「咖啡两杯，一杯提神，一杯养生。年轻人，会生活。明天我请你喝茶。」",
+  chatty:"「哈哈哈两杯咖啡！你这总结我能笑一年，泼一次长一智……明天你请啊，我要美式不加糖，咱边喝边聊，我给你讲讲咖啡洒裤子那回……」"}
+};
+
+/* 结局机长留言：9 结局 × 3 性格 */
+var END_NOTES = {
+"被机长请下飞机":{
+  strict:"「胡闹航班是游戏，咱们这是真飞机。SOP 抄三遍，明天交。下班我请你吃鸡，抄完再吃。」",
+  zen:"「年轻人，命只有一条，工作可以慢慢学。回去睡个好觉，把 SOP 一页页看完，不急。」",
+  chatty:"「哎哟我跟你说，今天这班飞得我心脏都练出来了，评价表我都不知道从哪写起……回去好好复盘啊，明天咱从头来，我慢慢教你。」"},
+"被机长拉黑":{
+  strict:"「不是你不努力，是你太有想法。想法留给游戏，驾驶舱里，听我的。」",
+  zen:"「脾气这东西，伤肝。你回去泡杯茶，静静心。想通了再来找我——微信先加回来。」",
+  chatty:"「我拉黑你不是真生气，是让你长记性，你这孩子想法太多，嘴比手快……过两天我把你加回来，你请我喝咖啡，咱慢慢聊。」"},
+"在驾驶舱睡着了":{
+  strict:"「驾驶舱睡觉，胆子不小。回去把作息给我调过来，明天我检查你的黑眼圈。」",
+  zen:"「第一课：先睡个好觉，再谈技术。身体垮了，什么都白搭。回去早睡，枸杞泡上。」",
+  chatty:"「你睡得那叫一个香，我喊你三遍你都不醒，照片我发群里了啊……年轻人熬夜伤身，我当年也熬夜，后来保温杯不离手，你可别学我。」"},
+"靠谱副驾 · 转升有望":{
+  strict:"「这班飞得，我挑不出毛病。别飘，明天标准只升不降。咖啡我请，就一杯。」",
+  zen:"「稳扎稳打，心静手稳。这样的副驾，飞得长久。明天还跟我，茶我泡好了。」",
+  chatty:"「哎哟这班飞得，喊话标准、处置果断，我评价表写满了还不够写，我跟排班的说了，以后你就跟我飞，我的故事还没讲完呢……」"},
+"胡闹航班荣誉机长":{
+  strict:"「荣誉归你，检讨也归你。明天把标准喊话背熟了再来，背不熟别上飞机。」",
+  zen:"「热闹是热闹，就是费心脏。年轻人，收收心，平安才是福。检讨写完，早点睡。」",
+  chatty:"「荣誉机长！今天这班我能跟我侄子吹一年，跟鸡对视、芜湖起飞……检讨还是要写的啊，写完咱去吃火锅，我请。」"},
+"准点狂魔":{
+  strict:"「快是好事，稳比快重要。今天两样都占了——别得意，明天继续。」",
+  zen:"「不慌不忙还准点，这叫火候。飞飞机跟泡茶一样，急不得，你火候到了。」",
+  chatty:"「准点！还提前！签派夸你三遍我都听见了，我飞了二十年，准点率这么高的班次一只手数得过来，你这节奏感天生的吧……」"},
+"机长的心头好":{
+  strict:"「跟班跟成这样，不容易。别飘，技术还得练。明天咖啡继续，美式。」",
+  zen:"「眼里有活，心里有数。这样的年轻人，招人喜欢。保持住，慢慢飞，路还长。」",
+  chatty:"「我跟排班的说了，以后你就跟我飞！你这孩子懂事，咖啡买得及时，话也接得住，我的故事讲给你听正合适……」"},
+"惊险落地，报告预定":{
+  strict:"「报告你写，我签字。写完一起复盘——认真那种。明天把错的给我背下来。」",
+  zen:"「平安落地就好。报告慢慢写，心先定下来。复盘不是惩罚，是给下次留余地。」",
+  chatty:"「哎哟这一路，我腿都软了，报告得写三份吧？咱能落地，靠飞机结实和我命大……写完报告咱去吃点好的，压压惊，我请。」"},
+"平安落地的副驾驶":{
+  strict:"「合格。别小看这两个字——多少人连合格都够不着。明天继续，别松劲。」",
+  zen:"「平安落地，就是最好的结局。每天都是。回去好好休息，明天见。」",
+  chatty:"「合格！传奇故事都是从合格开始的，我当年第一班也合格，后来不也飞成机长了嘛……明天还跟我啊，故事接着讲。」"}
+};
+
+var state = null;
+var $ = function(id){ return document.getElementById(id); };
+
+function clamp(v){ return Math.max(0, Math.min(100, v)); }
+function randInt(a,b){ return a + Math.floor(Math.random()*(b-a+1)); }
+function vrandInt(a,b){ return a + Math.floor(Math.random()*(b-a+1)); } /* 纯视觉随机 */
+function pickOne(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+function shuffle(arr){
+  var a = arr.slice();
+  for (var i = a.length-1; i > 0; i--){
+    var j = Math.floor(Math.random()*(i+1));
+    var t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+
+/* ---------- 反馈系统：WebAudio 合成音效 + 震动常驻开启 + 动效，零依赖 ---------- */
+var audioCtx = null;
+var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function ensureAudio(){
+  try {
+    if (!audioCtx){
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  } catch(e){ return null; }
+}
+
+/* 单个音：freq 起始频率，slideTo 滑音目标，delay 相对当前时刻的延迟（秒） */
+function tone(freq, dur, opt){
+  var ctx = ensureAudio(); if (!ctx) return;
+  opt = opt || {};
+  var t0 = ctx.currentTime + (opt.delay || 0);
+  var osc = ctx.createOscillator(), g = ctx.createGain();
+  osc.type = opt.type || "sine";
+  osc.frequency.setValueAtTime(freq, t0);
+  if (opt.slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(30, opt.slideTo), t0 + dur);
+  var vol = opt.vol || 0.14;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(g); g.connect(ctx.destination);
+  osc.start(t0); osc.stop(t0 + dur + 0.05);
+}
+
+function sfx(name, base){
+  base = base || 0;
+  if (name === "dingdong"){ /* 客舱提示音 */
+    tone(880, 0.22, { delay:base, vol:0.16 });
+    tone(659, 0.34, { delay:base + 0.17, vol:0.16 });
+  } else if (name === "good"){
+    tone(523, 0.16, { delay:base, type:"triangle", vol:0.14 });
+    tone(659, 0.16, { delay:base + 0.08, type:"triangle", vol:0.14 });
+    tone(784, 0.3,  { delay:base + 0.16, type:"triangle", vol:0.15 });
+    tone(880, 0.2,  { delay:base + 0.34, vol:0.1 });
+    tone(659, 0.32, { delay:base + 0.5, vol:0.1 });
+  } else if (name === "jackpot"){
+    [523, 659, 784, 1047, 1319].forEach(function(f, i){
+      tone(f, 0.34, { delay:base + i * 0.09, type:"triangle", vol:0.15 });
+    });
+    tone(1568, 0.5, { delay:base + 0.48, vol:0.1 });
+    tone(880, 0.2,  { delay:base + 0.55, vol:0.1 });
+    tone(659, 0.36, { delay:base + 0.72, vol:0.1 });
+  } else if (name === "ok"){
+    tone(784, 0.14, { delay:base, vol:0.11 });
+  } else if (name === "meh"){
+    tone(392, 0.2, { delay:base, type:"triangle", vol:0.1, slideTo:330 });
+  } else if (name === "bad"){
+    tone(196, 0.38, { delay:base, type:"sawtooth", vol:0.1, slideTo:98 });
+    tone(98, 0.34,  { delay:base + 0.05, type:"square", vol:0.07 });
+  } else if (name === "disaster"){ /* 警报双音 + 低沉轰鸣 */
+    for (var i = 0; i < 3; i++){
+      tone(740, 0.13, { delay:base + i * 0.26, type:"square", vol:0.08 });
+      tone(523, 0.13, { delay:base + i * 0.26 + 0.13, type:"square", vol:0.08 });
+    }
+    tone(72, 0.7, { delay:base, vol:0.2, slideTo:40 });
+  } else if (name === "chaos"){ /* 胡闹滑音哨 */
+    tone(520, 0.18, { delay:base, vol:0.11, slideTo:1520 });
+    tone(1520, 0.24, { delay:base + 0.18, vol:0.11, slideTo:560 });
+  } else if (name === "fanfare"){
+    [523, 659, 784, 1047].forEach(function(f, i){
+      tone(f, i === 3 ? 0.7 : 0.24, { delay:base + i * 0.14, type:"triangle", vol:0.15 });
+      tone(f / 2, i === 3 ? 0.7 : 0.24, { delay:base + i * 0.14, vol:0.07 });
+    });
+  } else if (name === "sad"){ /* 悲伤长号 wah-wah */
+    [233, 220, 208, 196].forEach(function(f, i){
+      tone(f, i === 3 ? 0.65 : 0.3, { delay:base + i * 0.3, type:"sawtooth", vol:0.07, slideTo:f * 0.94 });
+    });
+  } else if (name === "party"){
+    sfx("chaos", base);
+    [659, 784, 1047, 784, 1047, 1319].forEach(function(f, i){
+      tone(f, 0.26, { delay:base + 0.45 + i * 0.11, type:"triangle", vol:0.13 });
+    });
+  } else if (name === "start"){ /* 发动机 spool up + 提示音 */
+    tone(58, 0.85, { delay:base, type:"sawtooth", vol:0.045, slideTo:185 });
+    sfx("dingdong", base + 0.55);
+  } else if (name === "combo"){ /* 连击琶音，base 传连击数，越高音越高 */
+    var notes = [659, 784, 988, 1175, 1319, 1568];
+    var n = Math.min(notes.length, 2 + Math.max(0, base - 2));
+    for (var ci = 0; ci < n; ci++)
+      tone(notes[ci], 0.3, { delay:ci * 0.07, type:"triangle", vol:0.13 });
+  } else if (name === "tick"){
+    tone(660, 0.06, { delay:base, vol:0.05 });
+  } else if (name === "copy"){
+    tone(1047, 0.16, { delay:base, vol:0.11 });
+    tone(1319, 0.22, { delay:base + 0.09, vol:0.11 });
+  }
+}
+
+function buzz(pattern){
+  try { if (navigator.vibrate) navigator.vibrate(pattern); } catch(e){}
+}
+
+/* 粒子：小飞机 + 圆点，从锚点元素中心炸开 */
+function spawnParticles(anchor, count){
+  if (reducedMotion || !anchor) return;
+  var r = anchor.getBoundingClientRect();
+  var cx = r.left + r.width / 2, cy = r.top + Math.min(r.height / 2, 90);
+  var colors = ["#ff7a29", "#12a150", "#2f7fe0", "#f0527a", "#f5a400"];
+  var box = $("fx");
+  for (var i = 0; i < count; i++){
+    var p = document.createElement("span");
+    p.className = "particle";
+    var isPlane = Math.random() < 0.3;
+    if (isPlane){
+      p.textContent = "✈";
+      p.style.fontSize = vrandInt(13, 20) + "px";
+      p.style.color = colors[i % colors.length];
+    } else {
+      var s = vrandInt(5, 9);
+      p.style.width = s + "px"; p.style.height = s + "px";
+      p.style.borderRadius = Math.random() < 0.5 ? "50%" : "2px";
+      p.style.background = colors[i % colors.length];
+    }
+    p.style.left = cx + "px"; p.style.top = cy + "px";
+    box.appendChild(p);
+    var ang = Math.random() * Math.PI * 2;
+    var dist = vrandInt(60, 190);
+    var dx = Math.cos(ang) * dist, dy = Math.sin(ang) * dist - 70;
+    var anim = p.animate([
+      { transform:"translate(-50%,-50%) rotate(0deg)", opacity:1 },
+      { transform:"translate(calc(-50% + " + dx + "px), calc(-50% + " + (dy + 130) + "px)) rotate(" + vrandInt(-260, 260) + "deg)", opacity:0 }
+    ], { duration:vrandInt(750, 1200), easing:"cubic-bezier(.17,.67,.35,1)" });
+    (function(el, a){ a.onfinish = function(){ el.remove(); }; })(p, anim);
+  }
+}
+
+function flashScreen(kind){
+  var f = $("flash");
+  f.className = "";
+  void f.offsetWidth;
+  f.className = kind === "red" ? "flash-red" : "flash-green";
+}
+
+function shakeCard(el, big){
+  if (reducedMotion || !el) return;
+  el.classList.remove("shake", "shake-big");
+  void el.offsetWidth;
+  el.classList.add(big ? "shake-big" : "shake");
+}
+
+/* 按四属性变化给选择分档：安全权重最高，其次好感、准点、体力
+   （与结局判定优先级一致：安全和好感决定生死与评价） */
+function classify(applied, dead){
+  var w = applied[0] * 1.4 + applied[1] * 0.8 + applied[2] * 1.1 + applied[3] * 0.7;
+  var ups = applied.filter(function(v){ return v > 0; }).length;
+  var downs = applied.filter(function(v){ return v < 0; }).length;
+  if (dead || w <= -28) return "disaster";
+  if (ups === 4 || (downs === 0 && ups >= 3 && w >= 16)) return "jackpot";
+  if (w >= 8) return "good";
+  if (w >= 0) return "ok";
+  if (w > -8) return "meh";
+  return "bad";
+}
+
+function playPickFeedback(tier, applied, isChaos, pickedBtn){
+  var result = $("result"), card = $("sceneCard");
+  result.className = "result tier-" + tier;
+  if (pickedBtn){
+    if (tier === "jackpot" || tier === "good" || tier === "ok") pickedBtn.classList.add("fb-good");
+    if (tier === "bad" || tier === "disaster") pickedBtn.classList.add("fb-bad");
+  }
+  STATS.forEach(function(s, k){
+    var el = $("stat-" + s.key);
+    if (!el) return;
+    el.classList.remove("flash-up", "flash-down");
+    if (applied[k] > 0) el.classList.add("flash-up");
+    else if (applied[k] < 0) el.classList.add("flash-down");
+  });
+  setTimeout(function(){
+    STATS.forEach(function(s){
+      var el = $("stat-" + s.key);
+      if (el) el.classList.remove("flash-up", "flash-down");
+    });
+  }, 1100);
+
+  var delay = 0;
+  if (isChaos && tier !== "disaster"){ sfx("chaos"); buzz([25, 35, 25]); delay = 0.42; }
+
+  if (tier === "jackpot"){
+    sfx("jackpot", delay); buzz([30, 40, 30, 40, 70]);
+    spawnParticles(result, 30); flashScreen("green");
+    card.classList.remove("pop"); void card.offsetWidth; card.classList.add("pop");
+  } else if (tier === "good"){
+    sfx("good", delay); buzz(18);
+    spawnParticles(result, 14);
+  } else if (tier === "ok"){
+    sfx("ok", delay); buzz(10);
+  } else if (tier === "meh"){
+    sfx("meh", delay); buzz(14);
+  } else if (tier === "bad"){
+    sfx("bad", delay); buzz([70, 40, 70]);
+    shakeCard(card, false); flashScreen("red");
+  } else { /* disaster */
+    sfx("disaster", delay); buzz([180, 60, 180, 60, 280]);
+    shakeCard(card, true); flashScreen("red");
+  }
+}
+
+function playEndingFeedback(title){
+  var card = $("endingCard");
+  if (title === "靠谱副驾 · 转升有望" || title === "准点狂魔" || title === "机长的心头好"){
+    sfx("fanfare"); buzz([30, 50, 30, 50, 90]);
+    spawnParticles(card, 36); flashScreen("green");
+  } else if (title === "胡闹航班荣誉机长"){
+    sfx("party"); buzz([25, 35, 25, 35, 25, 60]);
+    spawnParticles(card, 30);
+  } else if (title === "平安落地的副驾驶"){
+    sfx("dingdong"); buzz(18);
+    spawnParticles(card, 12);
+  } else { /* 被请下飞机 / 拉黑 / 睡着 / 惊险落地 */
+    sfx("sad"); buzz([120, 70, 160]);
+    shakeCard(card, title !== "惊险落地，报告预定");
+    flashScreen("red");
+  }
+}
+
+/* 组一局：严格按真实飞行顺序——航前准备→绕机检查→登机推出→滑行起飞→
+   爬升→巡航（抽 2）→下降进近→落地滑入→讲评收尾，每阶段情境池随机抽；
+   再插入 2 个突发事件（约三成局其一换彩蛋），只落在爬升到下降进近之间，
+   不打乱阶段逻辑。合计 12 轮。 */
+function buildDeck(){
+  var deck = [
+    pickOne(SLOTS.sign),
+    pickOne(SLOTS.walk),
+    pickOne(SLOTS.board),
+    pickOne(SLOTS.takeoff),
+    pickOne(SLOTS.climb)
+  ];
+  deck = deck.concat(shuffle(SLOTS.cruise).slice(0,2));
+  deck.push(pickOne(SLOTS.approach));
+  deck.push(pickOne(SLOTS.touchdown));
+  deck.push(pickOne(SLOTS.landing));
+  var evs = shuffle(EVENTS).slice(0,2);
+  if (Math.random() < 0.30) evs[Math.floor(Math.random()*2)] = pickOne(EASTERS); /* 约三成局刷出彩蛋 */
+  /* 插入位 5..7 = 爬升之后、下降进近之前；从大到小插入避免移位 */
+  var spots = shuffle([5,6,7]).slice(0,2).sort(function(a,b){ return b-a; });
+  spots.forEach(function(pos, i){ deck.splice(pos, 0, evs[i]); });
+  return deck;
+}
+
+function buildStats(){
+  $("stats").innerHTML = STATS.map(function(s){
+    var text = '<span>' + s.label + '</span><span class="val" data-val="' + s.key + '"></span>';
+    return '<div class="stat" id="stat-' + s.key + '">' +
+      '<i class="bar-fill" id="bar-' + s.key + '" style="background:' + s.fill + '"></i>' +
+      '<div class="stat-text">' + text + '</div>' +
+      '<div class="stat-text on-fill" aria-hidden="true">' + text + '</div></div>';
+  }).join("");
+}
+
+function renderStats(changed){
+  STATS.forEach(function(s){
+    var v = state.stats[s.key], el = $("stat-" + s.key);
+    el.querySelectorAll('[data-val="' + s.key + '"]').forEach(function(n){ n.textContent = v; });
+    $("bar-" + s.key).style.width = v + "%";
+    el.style.setProperty("--pct", v + "%");
+    el.classList.toggle("low", v <= 20);
+    if (changed && changed.indexOf(s.key) >= 0){
+      el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump");
+    }
+  });
+  /* 题号进度航线：小飞机停在当前轮节点上（答完一轮滑向下一节点），
+     已飞航段实线点亮、走过的节点填实。弧线 M6,78 Q50,2 94,78：
+     x 随 t 线性，bottom = 22 + 152t(1-t)（百分比坐标）。 */
+  var total = state.deck.length;
+  var cur = Math.min(state.idx, total - 1);
+  var p = total > 1 ? cur / (total - 1) : 0;
+  var sp = $("skyPlane"), sky = $("skyFill");
+  sp.style.left = (6 + 88 * p) + "%";
+  sp.style.bottom = (22 + 152 * p * (1 - p)) + "%";
+  var ratio = sky && sky.clientHeight ? sky.clientWidth / sky.clientHeight : 3.9;
+  var rot = Math.atan2(88 * ratio, 152 - 304 * p) * 180 / Math.PI;
+  sp.style.transform = "translate(-50%,50%) rotate(" + rot + "deg)";
+  $("arcDone").style.strokeDasharray = (p * 100) + " 100";
+  var nodes = $("skyNodes").children;
+  for (var ni = 0; ni < nodes.length; ni++){
+    nodes[ni].classList.toggle("done", ni < state.idx);
+    nodes[ni].classList.toggle("now", ni === cur && state.idx < total);
+  }
+}
+
+function show(id){
+  ["cover","sceneCard","endingCard"].forEach(function(x){ $(x).classList.toggle("hidden", x !== id); });
+  /* 结局页藏 HUD：登机牌本身带齐航线/数值，一屏完整、方便截图，也免得信息重复 */
+  $("hud").classList.toggle("hidden", id !== "sceneCard");
+  if (id !== "sceneCard") $("nextBtn").classList.add("hidden");
+}
+
+function initGame(){
+  var now = new Date();
+  var route = pickOne(ROUTES);
+  var captain = pickOne(CAPTAINS);
+  var deck = buildDeck();
+  state = {
+    idx:0,
+    deck:deck,
+    choiceOrders:deck.map(function(sc){ return shuffle(sc.choices); }),
+    route:route,
+    aircraft:pickOne(AIRCRAFT),
+    flightNo:"CA" + randInt(1100, 9899),
+    captain:captain,
+    dateStr:now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0"),
+    stats:{
+      safety: clamp(START.safety + randInt(-4,4)),
+      time:   clamp(START.time   + randInt(-4,4)),
+      favor:  clamp(START.favor  + randInt(-4,4)),
+      energy: clamp(START.energy + randInt(-4,4))
+    },
+    flags:{}, chaos:0, picked:-1, dead:null, choices:[],
+    combo:0, bestCombo:0, easterNote:null, easterTitle:null
+  };
+  $("fromCode").textContent = route.from[0];
+  $("fromName").textContent = route.from[1];
+  $("toCode").textContent = route.to[0];
+  $("toName").textContent = route.to[1];
+  $("flightNo").textContent = state.flightNo;
+  $("skyFrom").textContent = route.from[0];
+  $("skyTo").textContent = route.to[0];
+  $("skyNodes").innerHTML = deck.map(function(sc, i){
+    var t = deck.length > 1 ? i / (deck.length - 1) : 0;
+    var stage = i === 0 || sc.phase !== deck[i - 1].phase;
+    return '<span class="sky-node' + (stage ? " stage" : "") + '" style="left:' +
+      (6 + 88 * t) + '%;bottom:' + (22 + 152 * t * (1 - t)) + '%"></span>';
+  }).join("");
+  $("metaLine").innerHTML =
+    "<b>" + state.aircraft + "</b> · <b>" + captain.name + "</b> · " + captain.desc;
+  buildStats(); renderStats(null);
+  show("sceneCard");
+  renderScene();
+}
+
+/* 开场动效（开屏式上下展开）：按钮收缩成居中圆环 → 上移到屏幕正中心
+   （50% 宽 / 50% 高）→ 圆环展开成飞机、中心横线向两侧亮起 → 上下两半
+   天幕从中线滑开，露出已在幕后就绪的情境页，飞机随上幕飞走。
+   全程只动 transform / opacity，约 1.2s；reduced-motion 直接开局。 */
+var launching = false;
+function launchGame(btn){
+  if (launching) return;
+  sfx("start"); buzz(15);
+  if (reducedMotion || !btn){ initGame(); return; }
+  launching = true;
+  var r = btn.getBoundingClientRect();
+  var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  var tx = window.innerWidth / 2, ty = window.innerHeight / 2;
+  var fx = $("launchFx"), txt = $("launchText"), curtain = $("curtain");
+  var body = fx.querySelector(".lm-body"), ring = fx.querySelector(".lm-ring"),
+      plane = fx.querySelector(".lm-plane"), dots = fx.querySelectorAll(".lm-dot");
+  var curTop = curtain.querySelector(".cur-top"), curBot = curtain.querySelector(".cur-bot"),
+      seam = curtain.querySelector(".cur-seam");
+  txt.textContent = "签到，开始飞";
+  txt.style.color = "#fff";
+  txt.style.left = cx + "px"; txt.style.top = cy + "px";
+  fx.classList.remove("hidden"); txt.classList.remove("hidden");
+  curtain.classList.remove("hidden");
+  btn.style.opacity = "0";
+  var coverInner = document.querySelector(".cover");
+  if (coverInner) coverInner.classList.add("leaving");
+  var sx = Math.max(1, r.width / 64), sy = Math.max(0.6, r.height / 64);
+  var at = function(x, y, sc){ return "translate(" + (x - 32) + "px," + (y - 32) + "px) scale(" + sc + ")"; };
+  var DUR = 1220, EASE = "cubic-bezier(.22,1,.36,1)", PART = "cubic-bezier(.76,0,.24,1)";
+  /* 圆环：收缩 → 上移正中心 → 停在中线上 → 随上幕滑开飞走 */
+  fx.animate([
+    { transform:"translate(" + (cx - 32) + "px," + (cy - 32) + "px) scale(" + sx + "," + sy + ")", offset:0 },
+    { transform:at(cx, cy, 1), offset:0.24 },
+    { transform:at(tx, ty, 1), offset:0.47 },
+    { transform:at(tx, ty, 1.08), offset:0.62 },
+    { transform:at(tx, ty, 1.08), offset:0.66 },
+    { transform:at(tx + 90, ty - window.innerHeight * 0.42, 0.75), opacity:0, offset:1, easing:PART }
+  ], { duration:DUR, easing:EASE, fill:"forwards" });
+  txt.animate([
+    { opacity:1, transform:"translate(-50%,-50%) scale(1)", offset:0 },
+    { opacity:0, transform:"translate(-50%,-90%) scale(.82)", offset:0.22 },
+    { opacity:0, offset:1 }
+  ], { duration:DUR, easing:EASE, fill:"forwards" });
+  body.animate([
+    { opacity:1, offset:0 }, { opacity:1, offset:0.48 },
+    { opacity:0, transform:"scale(1.3)", offset:0.64 }, { opacity:0, offset:1 }
+  ], { duration:DUR, easing:EASE, fill:"forwards" });
+  ring.animate([
+    { opacity:0, transform:"scale(.9)", offset:0 },
+    { opacity:.9, transform:"scale(1)", offset:0.26 },
+    { opacity:.6, transform:"scale(1.15)", offset:0.47 },
+    { opacity:0, transform:"scale(2.3)", offset:0.68 },
+    { opacity:0, offset:1 }
+  ], { duration:DUR, easing:EASE, fill:"forwards" });
+  plane.animate([
+    { opacity:0, transform:"scale(.25) rotate(18deg)", offset:0 },
+    { opacity:0, transform:"scale(.25) rotate(18deg)", offset:0.47 },
+    { opacity:1, transform:"scale(1) rotate(45deg)", offset:0.63 },
+    { opacity:1, transform:"scale(1) rotate(58deg)", offset:1 }
+  ], { duration:DUR, easing:EASE, fill:"forwards" });
+  dots.forEach(function(d, i){
+    d.animate([
+      { opacity:0, transform:"scale(.5)", offset:0 },
+      { opacity:0, offset:0.70 + i * 0.04 },
+      { opacity:.75 - i * 0.2, transform:"scale(1)", offset:0.84 + i * 0.03 },
+      { opacity:0, offset:1 }
+    ], { duration:DUR, easing:EASE, fill:"forwards" });
+  });
+  /* 天幕：圆环到中心时淡入接管画面（封面同时淡出），中线亮起后上下滑开 */
+  curTop.animate([
+    { opacity:0, transform:"translateY(0)", offset:0 },
+    { opacity:0, transform:"translateY(0)", offset:0.46 },
+    { opacity:1, transform:"translateY(0)", offset:0.60 },
+    { opacity:1, transform:"translateY(0)", offset:0.66 },
+    { opacity:1, transform:"translateY(-101%)", offset:1, easing:PART }
+  ], { duration:DUR, easing:EASE, fill:"forwards" });
+  curBot.animate([
+    { opacity:0, transform:"translateY(0)", offset:0 },
+    { opacity:0, transform:"translateY(0)", offset:0.46 },
+    { opacity:1, transform:"translateY(0)", offset:0.60 },
+    { opacity:1, transform:"translateY(0)", offset:0.66 },
+    { opacity:1, transform:"translateY(101%)", offset:1, easing:PART }
+  ], { duration:DUR, easing:EASE, fill:"forwards" });
+  seam.animate([
+    { opacity:0, transform:"scaleX(0)", offset:0 },
+    { opacity:0, transform:"scaleX(0)", offset:0.47 },
+    { opacity:1, transform:"scaleX(1)", offset:0.64 },
+    { opacity:0, transform:"scaleX(1)", offset:0.74 },
+    { opacity:0, offset:1 }
+  ], { duration:DUR, easing:EASE, fill:"forwards" });
+  /* 天幕不透明后在幕后开局，滑开即露出情境页 */
+  setTimeout(function(){ initGame(); }, 760);
+  setTimeout(function(){
+    fx.classList.add("hidden"); txt.classList.add("hidden");
+    curtain.classList.add("hidden");
+    btn.style.opacity = "";
+    if (coverInner) coverInner.classList.remove("leaving");
+    launching = false;
+  }, DUR + 50);
+}
+
+/* 机组默契水印：×2 起显示，绿色不透明度 28% 起、连击越高越浓（上限 35%）。
+   mode: "stamp" 连击 +1 盖章砸下定格（×2 首盖带震动，×3 以上由连击反馈震动）；
+   "shatter" 断连碎裂淡出（保留断连前数字播完再藏）；其余为静态同步（换轮/开局）。 */
+var comboMarkTimer = null;
+function comboAlpha(n){ return Math.min(0.35, 0.24 + n * 0.02); }
+function renderCombo(mode, prevCombo){
+  var mark = $("comboMark");
+  if (comboMarkTimer){ clearTimeout(comboMarkTimer); comboMarkTimer = null; }
+  if (mode === "shatter" && prevCombo >= 2 && !reducedMotion){
+    mark.textContent = "机组默契×" + prevCombo;
+    mark.style.setProperty("--wm-a", comboAlpha(prevCombo));
+    mark.classList.remove("hidden", "stamp-in", "shatter");
+    void mark.offsetWidth;
+    mark.classList.add("shatter");
+    comboMarkTimer = setTimeout(function(){
+      mark.classList.add("hidden"); mark.classList.remove("shatter");
+    }, 540);
+    return;
+  }
+  mark.classList.remove("stamp-in", "shatter");
+  if (!state || state.combo < 2){ mark.classList.add("hidden"); return; }
+  mark.textContent = "机组默契×" + state.combo;
+  mark.style.setProperty("--wm-a", comboAlpha(state.combo));
+  mark.classList.remove("hidden");
+  if (mode === "stamp" && !reducedMotion){
+    void mark.offsetWidth;
+    mark.classList.add("stamp-in");
+    if (state.combo === 2) setTimeout(function(){ buzz(22); }, 150); /* 盖章落地那一下 */
+  }
+}
+
+/* 选中后在固定动作区内展开：先冻结选项区与各选项当前高度，
+   再显示结果+继续（结果 flex 吸收剩余空间，初始近 0、继续键在卡底外），
+   选项区高度动画收到所选选项自然高、未选收缩淡出，
+   结果随之在预留空间里长出来、继续键升入。故事/进度图/状态卡全程不动。
+   reduced-motion 直接终态。 */
+function finishReveal(btns, pickedIdx){
+  var box = $("choices");
+  box.style.flex = ""; box.style.height = "";
+  for (var j = 0; j < btns.length; j++){
+    btns[j].style.flex = ""; btns[j].style.height = ""; btns[j].style.minHeight = "";
+    btns[j].style.paddingTop = ""; btns[j].style.paddingBottom = ""; btns[j].style.marginBottom = "";
+    if (j !== pickedIdx) btns[j].style.display = "none";
+  }
+}
+function fitResult(finalH){
+  var el = $("result"), p = $("resultText");
+  p.style.fontSize = ""; p.style.lineHeight = "";
+  if (finalH < 40) return;
+  var steps = [[14.5,1.6],[13.8,1.55],[13,1.5],[12.5,1.45]];
+  for (var i = 0; i < steps.length; i++){
+    p.style.fontSize = steps[i][0] + "px";
+    p.style.lineHeight = steps[i][1];
+    if (el.scrollHeight + 2 <= finalH + 1 || i === steps.length - 1) break;
+  }
+}
+function revealPicked(btns, pickedIdx){
+  var box = $("choices"), picked = btns[pickedIdx], actions = $("actions");
+  var result = $("result"), nb = $("nextBtn");
+  var boxH = box.offsetHeight, heights = [];
+  for (var j = 0; j < btns.length; j++) heights.push(btns[j].offsetHeight);
+  /* 量所选选项自然高（按选中态 padding），同步测量不触发绘制 */
+  picked.style.flex = "none"; picked.style.height = "auto";
+  picked.style.paddingTop = "9px"; picked.style.paddingBottom = "9px";
+  picked.style.marginBottom = "0";
+  var pickedH = picked.offsetHeight;
+  /* 冻结当前布局，再放入结果+继续，高度差全部由结果区吸收 */
+  box.style.flex = "none"; box.style.height = boxH + "px";
+  for (var k = 0; k < btns.length; k++){
+    btns[k].style.flex = "none"; btns[k].style.minHeight = "0";
+    btns[k].style.height = heights[k] + "px";
+  }
+  $("sceneCard").classList.add("picked-state");
+  result.classList.remove("hidden");
+  nb.classList.remove("hidden");
+  var acs = getComputedStyle(actions);
+  var gap = parseFloat(acs.rowGap || acs.gap) || 8;
+  fitResult(actions.clientHeight - parseFloat(acs.paddingTop) - parseFloat(acs.paddingBottom)
+    - pickedH - nb.offsetHeight - gap * 2);
+  if (reducedMotion || !box.animate){ finishReveal(btns, pickedIdx); return; }
+  var EASE = "cubic-bezier(.22,1,.36,1)";
+  picked.animate([
+    { transform:"scale(1)" }, { transform:"scale(1.018)", offset:.4 }, { transform:"scale(1)" }
+  ], { duration:340, easing:EASE });
+  result.animate([
+    { opacity:0, transform:"translateY(10px)" }, { opacity:1, transform:"translateY(0)" }
+  ], { duration:370, delay:50, easing:EASE, fill:"backwards" });
+  picked.animate([
+    { height:heights[pickedIdx] + "px" }, { height:pickedH + "px" }
+  ], { duration:360, easing:EASE, fill:"forwards" });
+  var order = 0;
+  for (var m = 0; m < btns.length; m++){
+    if (m === pickedIdx) continue;
+    (function(btn, delay){
+      var cs = getComputedStyle(btn);
+      var anim = btn.animate([
+        { height:btn.offsetHeight + "px", paddingTop:cs.paddingTop, paddingBottom:cs.paddingBottom,
+          marginBottom:cs.marginBottom, opacity:1, transform:"translateX(0) scale(1)" },
+        { height:"0px", paddingTop:"0px", paddingBottom:"0px",
+          marginBottom:"0px", opacity:0, transform:"translateX(24px) scale(.97)" }
+      ], { duration:330, delay:delay, easing:EASE, fill:"backwards" });
+      anim.onfinish = function(){ btn.style.display = "none"; anim.cancel(); };
+    })(btns[m], order++ * 45);
+  }
+  var boxAnim = box.animate([
+    { height:boxH + "px" }, { height:pickedH + "px" }
+  ], { duration:360, easing:EASE, fill:"forwards" });
+  boxAnim.onfinish = function(){ finishReveal(btns, pickedIdx); boxAnim.cancel(); };
+}
+
+/* 点继续转场：情境卡左滑淡出（继续键在卡内随卡一起滑出），
+   内容在不可见时切换，下一轮/结局从右滑入。约 170+240ms，
+   只动 transform/opacity；reduced-motion 直接切换。 */
+var turning = false;
+function turnTo(swap){
+  if (turning) return;
+  if (reducedMotion){ swap(); return; }
+  turning = true;
+  var card = $("sceneCard"), nb = $("nextBtn");
+  nb.disabled = true;
+  card.classList.remove("shake", "shake-big", "pop");
+  card.classList.add("turn-out");
+  setTimeout(function(){
+    swap();
+    turning = false;
+    nb.disabled = false;
+    card.classList.remove("turn-out"); /* 目标是结局卡时也要清，否则再飞一班情境卡仍透明 */
+    var target = $("endingCard").classList.contains("hidden") ? card : $("endingCard");
+    target.classList.add("turn-in-start");
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){
+      target.classList.remove("turn-in-start");
+      target.classList.add("turn-in");
+      setTimeout(function(){ target.classList.remove("turn-in"); }, 260);
+    });});
+  }, 175);
+}
+
+/* 故事字号适配：故事区高度恒定（选中前后不变），内容超过区高时
+   逐档缩小字号/行高直到完整显示。只动字号，不裁切、不滚动；
+   短故事保持原字号并在区内垂直居中。 */
+function fitStory(){
+  var el = $("sceneText");
+  el.style.fontSize = ""; el.style.lineHeight = "";
+  var base = parseFloat(getComputedStyle(el).fontSize) || 15.5;
+  var target = el.clientHeight;
+  if (target < 40) return;
+  var steps = [[0,1.68],[-0.7,1.62],[-1.4,1.58],[-2,1.54],[-2.5,1.5],[-3,1.46]];
+  for (var i = 0; i < steps.length; i++){
+    var size = Math.max(12, base + steps[i][0]);
+    el.style.fontSize = size + "px";
+    el.style.lineHeight = steps[i][1];
+    var h = 10; /* 上下 padding */
+    for (var j = 0; j < el.children.length; j++){
+      var cs = getComputedStyle(el.children[j]);
+      h += el.children[j].offsetHeight + parseFloat(cs.marginBottom || 0);
+    }
+    if (h <= target || size <= 12) break;
+  }
+}
+window.addEventListener("resize", function(){
+  if (!$("sceneCard").classList.contains("hidden")) fitStory();
+});
+
+function renderScene(){
+  $("sceneCard").classList.remove("picked-state", "turn-out", "turn-in", "turn-in-start");
+  var sc = state.deck[state.idx];
+  state.picked = -1;
+  state.choices = state.choiceOrders[state.idx]; /* 选项顺序开局已打乱，不能背答案 */
+  $("phasePill").classList.toggle("event", !!sc.event && !sc.easter);
+  $("phasePill").classList.toggle("easter", !!sc.easter);
+  /* 左上角标签只留阶段名，轮次只由题号进度航线承担，不重复 */
+  $("phaseName").textContent = (sc.easter ? "★ " : "") + sc.phase;
+  $("glyph").textContent = sc.glyph;
+  $("sceneTitle").textContent = sc.title;
+  $("sceneText").innerHTML = (sc.alt && state.flags[sc.alt.flag]) ? sc.alt.text : sc.text;
+  /* 清掉上一轮展开动画的残留（快速点继续时动画可能还没播完） */
+  ["result","choices"].forEach(function(id){
+    var el = $(id);
+    if (el.getAnimations) el.getAnimations().forEach(function(a){ a.cancel(); });
+  });
+  $("result").classList.add("hidden");
+  $("resultText").style.fontSize = ""; $("resultText").style.lineHeight = "";
+  $("nextBtn").classList.add("hidden");
+  var box = $("choices");
+  box.style.flex = ""; box.style.height = "";
+  box.innerHTML = "";
+  state.choices.forEach(function(c, i){
+    var b = document.createElement("button");
+    b.className = "choice";
+    b.innerHTML = '<span class="key">' + "ABC"[i] + '</span><span></span>';
+    b.lastChild.textContent = c.t;
+    b.addEventListener("click", function(){ pick(i); });
+    box.appendChild(b);
+  });
+  renderStats(null);
+  renderCombo("static");
+  fitStory(); /* 故事区高度恒定，字号开局定档，选中后不跳变、不裁切 */
+}
+
+function pick(i){
+  if (state.picked >= 0) return; /* 选了就不能反悔，再点不取消 */
+  state.picked = i;
+  var c = state.choices[i];
+  if (c.flag) state.flags[c.flag] = true;
+  if (c.chaos) state.chaos += c.chaos;
+  var scNow = state.deck[state.idx];
+  if (scNow.easter){ state.easterNote = scNow.endNote; state.easterTitle = scNow.title; }
+  /* 机组默契连击：连续选靠谱项（非胡闹，且安全/好感不掉）累计，断连清零 */
+  var isSop = !c.chaos && c.d[0] >= 0 && c.d[2] >= 0;
+  var prevCombo = state.combo;
+  state.combo = isSop ? state.combo + 1 : 0;
+  if (state.combo > state.bestCombo) state.bestCombo = state.combo;
+
+  /* 数值小幅随机浮动；好感再受机长性格影响 */
+  var applied = c.d.map(function(v, k){
+    if (v === 0) return 0;
+    var out = v + randInt(-2, 2);
+    if (k === 2) out = Math.round(out * (out > 0 ? state.captain.gain : state.captain.loss));
+    if (v > 0 && out < 1) out = 1;
+    if (v < 0 && out > -1) out = -1;
+    return out;
+  });
+
+  var changed = [];
+  STATS.forEach(function(s, k){
+    if (applied[k] !== 0) changed.push(s.key);
+    state.stats[s.key] = clamp(state.stats[s.key] + applied[k]);
+  });
+
+  var btns = $("choices").children;
+  for (var j = 0; j < btns.length; j++){
+    btns[j].disabled = true;
+    btns[j].classList.toggle("picked", j === i);
+  }
+  var capLine = CAP_RESULT[c.t];
+  $("resultText").textContent = (capLine && capLine[state.captain.id]) || c.r;
+  $("deltas").innerHTML = STATS.map(function(s, k){
+    if (!applied[k]) return "";
+    var up = applied[k] > 0;
+    return '<span class="delta ' + (up ? "up" : "down") + '">' + s.label + " " + (up ? "+" : "") + applied[k] + "</span>";
+  }).join("");
+
+  state.idx += 1;
+  renderStats(changed);
+
+  var dead = null;
+  if (state.stats.safety <= 0) dead = "safety";
+  else if (state.stats.favor <= 0) dead = "favor";
+  else if (state.stats.energy <= 0) dead = "energy";
+  state.dead = dead;
+
+  var nb = $("nextBtn");
+  nb.textContent = dead ? "看看机长的脸色" : (state.idx >= state.deck.length ? "落地了，看结局" : "继续 →");
+  revealPicked(btns, i); /* 结果+继续在固定动作区预留空间内展开 */
+
+  playPickFeedback(classify(applied, dead), applied, !!c.chaos, btns[i]);
+  renderCombo(state.combo > prevCombo ? "stamp" : (prevCombo >= 2 && state.combo === 0 ? "shatter" : "static"), prevCombo);
+  if (state.combo >= 3){ /* 3 连以上强化：琶音 + 粒子 + 震动 */
+    sfx("combo", state.combo);
+    buzz([20, 30, 20, 30, 50]);
+    spawnParticles($("comboMark"), Math.min(26, 10 + state.combo * 3));
+  }
+}
+
+function endingFor(s, chaos, dead){
+  if (dead === "safety") return "被机长请下飞机";
+  if (dead === "favor") return "被机长拉黑";
+  if (dead === "energy") return "在驾驶舱睡着了";
+  if (s.safety >= 88 && s.favor >= 78) return "靠谱副驾 · 转升有望";
+  if (s.safety <= 50) return "惊险落地，报告预定";
+  if (chaos >= 6) return "胡闹航班荣誉机长";
+  if (s.time >= 84 && s.safety >= 66) return "准点狂魔";
+  if (s.favor >= 68) return "机长的心头好";
+  return "平安落地的副驾驶";
+}
+
+function ending(){
+  var s = state.stats, title = endingFor(s, state.chaos, state.dead), verdict;
+  var note = END_NOTES[title][state.captain.id];
+  if (title === "被机长请下飞机"){
+    verdict = "安全值见底。机长把评价表折成纸飞机，从驾驶舱窗口扔了出去——那是今天飞得最稳的东西。你站在停机坪上，看着飞机滑走，旅客的目光久久不散。";
+  } else if (title === "被机长拉黑"){
+    verdict = "好感清零。落地后机长二话不说，掏出手机，当着你的面把你的微信拖进了黑名单，还备注了「慎排」。排班表上，你的名字后面多了一串省略号。";
+  } else if (title === "在驾驶舱睡着了"){
+    verdict = "体力见底。巡航阶段你眼皮一沉，再睁眼时，机长正拿着手机给你拍照，闪光灯都没把你闪醒。照片已经发到了机组群，配文「新副驾，睡得很香」。";
+  } else if (title === "靠谱副驾 · 转升有望"){
+    verdict = "一整班飞下来，喊话标准、处置果断、旅客和机长都安排得明明白白。机长在评价表上写满了三行好话，最后一句是：「建议提前转升。」你走出驾驶舱，阳光正好。";
+  } else if (title === "胡闹航班荣誉机长"){
+    verdict = "你把真实航班飞出了游戏的感觉：跟鸡对视、广播催厕所、芜湖起飞……居然还平安落地了。机长说你这种人才，游戏公司应该给你发聘书，航司应该给你发警告。";
+  } else if (title === "准点狂魔"){
+    verdict = "全程行云流水，落地比计划还早，签派在电台里夸了你三遍。旅客赶上了转机，行李也没丢。就是机长说你走路都带风，怕你把舱门吹开。";
+  } else if (title === "机长的心头好"){
+    verdict = "技术还有得练，但你眼里有活、嘴里有数、咖啡买得及时。机长逢人就说：「我带的这个副驾，有前途。」排班员已经默默把你俩绑在了一起。";
+  } else if (title === "惊险落地，报告预定"){
+    verdict = "飞机是落地了，但这一路的惊险程度够写三份报告。机长下机时腿有点软，拍着你的肩说：「咱们能平安落地，靠的是飞机结实，和我命大。」";
+  } else {
+    verdict = "没有封神，也没有翻车。这一班，你摸清了驾驶舱的脾气、机长的底线，和旅客的作息。评价表上写着「合格」，这是所有传奇故事最常见的开头。";
+  }
+  if (state.easterNote) verdict += state.easterNote;
+  var dateStr = state.dateStr;
+  $("passFromCode").textContent = state.route.from[0];
+  $("passFromName").textContent = state.route.from[1];
+  $("passToCode").textContent = state.route.to[0];
+  $("passToName").textContent = state.route.to[1];
+  $("passFlight").textContent = state.flightNo;
+  $("passDate").textContent = dateStr;
+  $("passAircraft").textContent = state.aircraft;
+  $("passCaptain").textContent = state.captain.name;
+  $("endTitle").textContent = title;
+  $("endVerdict").textContent = verdict;
+  $("endNoteLab").textContent = "机长留言 · " + state.captain.name;
+  $("endNote").textContent = note;
+  $("stubTop").textContent = "胡闹值 " + state.chaos +
+    (state.bestCombo >= 3 ? " · 默契 ×" + state.bestCombo : " · 副驾席");
+  $("finalStats").innerHTML = STATS.map(function(st){
+    return '<div class="fs"><div class="n" style="color:'+st.color+'">'+s[st.key]+'</div><div class="l">'+st.label+'</div></div>';
+  }).join("");
+  state.endTitle = title;
+  show("endingCard");
+  playEndingFeedback(title);
+}
+
+$("startBtn").addEventListener("click", function(){ launchGame(this); });
+$("againBtn").addEventListener("click", function(){ sfx("start"); buzz(15); initGame(); });
+$("nextBtn").addEventListener("click", function(){
+  if (turning) return;
+  buzz(8);
+  if (state.dead || state.idx >= state.deck.length) turnTo(ending);
+  else { sfx("tick"); turnTo(renderScene); }
+});
+$("copyBtn").addEventListener("click", function(){
+  var s = state.stats;
+  var text = "【今天你当飞行员】" + state.flightNo + " " + state.route.from[1] + "→" + state.route.to[1] +
+    "（" + state.captain.name + "），我的结局是「" + state.endTitle + "」" +
+    "（安全 " + s.safety + " / 准点 " + s.time + " / 机长好感 " + s.favor + " / 体力 " + s.energy +
+    " / 胡闹值 " + state.chaos +
+    (state.bestCombo >= 3 ? " / 最高默契 ×" + state.bestCombo : "") +
+    (state.easterTitle ? " / 触发彩蛋「" + state.easterTitle + "」" : "") +
+    "）。每局航线机长都随机，你来飞一班，看你能不能比我强。";
+  function done(){
+    sfx("copy"); buzz(12);
+    var t = $("toast"); t.textContent = "已复制，去评论区晒吧";
+    t.classList.add("show");
+    setTimeout(function(){ t.classList.remove("show"); }, 2200);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done, function(){ fallback(); });
+  } else fallback();
+  function fallback(){
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch(e){}
+    document.body.removeChild(ta); done();
+  }
+});
+</script>
+</body>
+</html>
