@@ -13,14 +13,9 @@
     --accent:#ff7a29; --accent-ink:#ffffff; --good:#12a150; --bad:#e5484d;
     --safety:#12a150; --time:#2f7fe0; --favor:#f0527a; --energy:#f5a400;
     --shadow:0 18px 44px rgba(16,52,96,.20);
-    --top-reserve:16px;
-  }
-  /* Phones: keep all content below the status bar and the host app's
-     top-right capsule buttons (Xiaohongshu .../minimize, ~110x44).
-     Android webviews report safe-area-top as 0, hence the 92px floor;
-     iPhones add their real inset on top of the capsule row. */
-  @media (max-width:560px){
-    :root{--top-reserve:max(92px,calc(env(safe-area-inset-top,0px) + 48px))}
+    /* 知乎专属版：知乎容器自带顶栏，页面内不再预留宿主胶囊安全区，
+       只留一层呼吸边距，状态卡直接贴顶排布。 */
+    --top-reserve:12px;
   }
   @media (prefers-color-scheme: dark){
     :root{
@@ -35,14 +30,13 @@
     font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
     color:var(--ink);
     background:linear-gradient(180deg,var(--sky1),var(--sky2) 62%,var(--sky2));
-    /* svh = smallest viewport: bottom controls stay inside the visible
-       area even when a host webview overlays chrome on the page */
-    height:100vh;height:100svh;overflow:hidden;overscroll-behavior:none;
+    /* 知乎版一屏布局：dvh 跟随容器实际可见高度，不留顶部空白 */
+    height:100vh;height:100dvh;overflow:hidden;overscroll-behavior:none;
   }
   button{font:inherit;cursor:pointer;border:0;background:none;color:inherit;touch-action:manipulation}
   button:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:16px}
   .wrap{max-width:520px;height:100%;margin:0 auto;display:flex;flex-direction:column;
-    padding:var(--top-reserve) 14px calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    padding:var(--top-reserve) 14px calc(12px + env(safe-area-inset-bottom,0px))}
 
   /* ---------- HUD ---------- */
   .hud{flex:none;
@@ -133,7 +127,7 @@
      选中前后、每轮之间尺寸一致，高度差由故事区留白吸收。
      12 个轮次节点沿弧线排布，阶段切换处节点更大；已飞航段实线点亮，
      未飞虚线，小飞机停在当前轮节点上，起降机场在两端。 */
-  .sky-fill{flex:none;height:78px;position:relative;overflow:hidden;
+  .sky-fill{flex:none;height:clamp(68px,9.5dvh,104px);position:relative;overflow:hidden;
     margin:8px 16px 2px;border-radius:18px;
     background:
       radial-gradient(circle at 10% 18%,rgba(255,176,58,.45),transparent 34%),
@@ -175,7 +169,7 @@
     filter:drop-shadow(0 3px 5px rgba(16,52,96,.3))}
   /* 动作区固定高度（只随屏高分档）：选中前 3 个选项撑满，选中后所选选项+
      结果+继续在同一预留空间内展开，故事区/进度图位置纹丝不动，不推挤不滑动 */
-  .actions{flex:0 1 clamp(228px,32.5dvh,266px);min-height:200px;
+  .actions{flex:0 1 clamp(228px,34dvh,302px);min-height:200px;
     display:flex;flex-direction:column;gap:8px;padding:10px 16px 14px}
   .choices{flex:1;min-height:0;display:flex;flex-direction:column}
   .choice{
@@ -318,14 +312,30 @@
     h1.title{font-size:26px;margin-top:12px}
     .story{padding:10px 20px 4px;font-size:16.5px;line-height:1.76}
     .story p{margin-bottom:10px}
-    .sky-fill{height:96px;margin:10px 18px 2px}
-    .actions{flex-basis:284px;padding:12px 18px 16px}
+    .sky-fill{height:clamp(92px,11dvh,122px);margin:10px 18px 2px}
+    .actions{flex-basis:clamp(284px,33dvh,330px);padding:12px 18px 16px}
     .choice{min-height:56px;padding:15px 16px;font-size:16px;margin-bottom:11px}
     .result{padding:12px 16px}
     .result p{font-size:15px;line-height:1.7}
     .cover-art svg{height:clamp(118px,17dvh,168px)}
     .cover h1{font-size:39px}
     .cover .sub{font-size:16px;line-height:1.74}
+  }
+  /* 超长屏：多出的高度分给状态卡、标题故事、进度图和选项区，
+     弹性间距均匀吃掉，不在顶部或中部留一整块空白 */
+  @media (min-height:1024px){
+    .hud{padding:14px 16px;margin-bottom:14px}
+    .stats{gap:7px;margin-top:10px}
+    .stat{height:30px}
+    .scene-band{padding:24px 22px 6px}
+    h1.title{font-size:29px;margin-top:14px}
+    .story{padding:14px 22px 6px;font-size:17.5px;line-height:1.82}
+    .sky-fill{height:clamp(118px,12dvh,150px);margin:12px 20px 4px}
+    .actions{flex-basis:clamp(330px,34dvh,380px);padding:14px 20px 18px}
+    .choice{min-height:64px;padding:17px 18px;font-size:16.5px;margin-bottom:12px}
+    .result{padding:14px 18px}
+    .result p{font-size:15.5px;line-height:1.74}
+    .next{height:56px}
   }
   @media (max-height:820px){
     .hud{padding:10px 13px 10px;margin-bottom:9px}
